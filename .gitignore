@@ -1,0 +1,17 @@
+.gradle/
+.idea/
+*.iml
+build/
+dist/
+local.properties
+.DS_Store
+
+# أسرار التوقيع: لا تُرفع أبداً
+keystore.properties
+signing/
+*.keystore
+*.jks
+
+# مخرجات الاختبار
+app/src/androidTest/assets/
+ci-out/

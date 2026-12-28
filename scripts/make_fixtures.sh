@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# مقاطع الاختبار الذاتي. تُنشأ وقت البناء ولا تُحفظ في المستودع.
+set -euo pipefail
+out="$(cd "$(dirname "$0")/.." && pwd)/app/src/androidTest/assets"; mkdir -p "$out"; cd "$out"
+q="ffmpeg -v error -y"
+$q -f lavfi -i "testsrc2=s=1280x720:r=30:d=6,noise=alls=12:allf=t" -f lavfi -i "sine=440:d=6" -c:v libx264 -preset veryfast -b:v 8M -pix_fmt yuv420p -c:a aac -b:a 128k land.mp4
+$q -f lavfi -i "color=red:s=720x640:r=30:d=3" -f lavfi -i "color=blue:s=720x640:r=30:d=3" -f lavfi -i "sine=600:d=3" -filter_complex "[0][1]vstack,transpose=2,format=yuv420p[v]" -map "[v]" -map 2 -c:v libx264 -b:v 3M -c:a aac coded.mp4
+$q -display_rotation:v:0 -90 -i coded.mp4 -c copy port.mp4; rm coded.mp4
+$q -f lavfi -i "testsrc=s=640x360:r=24:d=3" -c:v libx264 -pix_fmt yuv420p silent.mp4
+# HLG بمستوى أبيض 75% (‏203 nits)
+$q -f lavfi -i "color=black:s=960x540:r=30:d=2,format=gbrp10le,geq=r='if(lt(X,320),768,if(lt(X,640),0,768))':g='if(lt(X,320),0,768)':b='if(lt(X,640),0,768)',scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le" -f lavfi -i "sine=500:d=2" \
+  -c:v libx265 -preset fast -x265-params "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limited" -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac hdr.mp4
+ls -la

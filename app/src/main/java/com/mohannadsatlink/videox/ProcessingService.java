@@ -1,0 +1,171 @@
+package com.mohannadsatlink.videox;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.util.Log;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class ProcessingService extends Service {
+    static final String ACTION_START="com.mohannadsatlink.videox.START";
+    static final String ACTION_CANCEL="com.mohannadsatlink.videox.CANCEL";
+    static final String ACTION_STATUS="com.mohannadsatlink.videox.STATUS";
+    static volatile boolean running;
+    static volatile int currentProgress;
+    static volatile String completedPath;
+    static volatile ArrayList<String> completedPaths;
+    static volatile long completedOriginalSize;
+    /** يبقى محفوظاً حتى تفتح الواجهة، لأن البث لا يصل وهي مغلقة. */
+    static volatile String lastError;
+    static volatile int batchFailed;
+    private volatile boolean timedOut;
+    private volatile int lastStartId;
+    static volatile String currentLabel="جاري معالجة الفيديو…";
+    static volatile long startedAt;
+    private static final String CHANNEL="videox_processing";
+    private final AtomicBoolean cancelled=new AtomicBoolean(false);
+    private final ExecutorService executor=Executors.newSingleThreadExecutor();
+    private PowerManager.WakeLock wakeLock;
+
+    @Override public void onCreate(){super.onCreate();if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(CHANNEL,"معالجة الفيديو",NotificationManager.IMPORTANCE_LOW);c.setDescription("تقدم ضغط وتحويل الفيديو");c.setLightColor(Color.rgb(90,120,255));getSystemService(NotificationManager.class).createNotificationChannel(c);}PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VideoX:Processing");wakeLock.setReferenceCounted(false);}
+    @Override public int onStartCommand(Intent i,int flags,int id){if(i==null)return START_NOT_STICKY;lastStartId=id;if(ACTION_CANCEL.equals(i.getAction())){cancelled.set(true);if(!running)stopSelf(id);return START_NOT_STICKY;}if(running)return START_NOT_STICKY;running=true;cancelled.set(false);currentProgress=0;startedAt=System.currentTimeMillis();completedPath=null;completedPaths=null;lastError=null;batchFailed=0;timedOut=false;completedOriginalSize=i.getLongExtra("original",0);currentLabel=i.getStringExtra("label");if(currentLabel==null)currentLabel="جاري معالجة الفيديو…";startInForeground(notification(currentLabel,0,false));if(wakeLock!=null&&!wakeLock.isHeld())wakeLock.acquire(6L*60*60*1000);executor.execute(()->start(i));return START_NOT_STICKY;}
+    /** نوع mediaProcessing موجود من أندرويد 15 فقط، وقبله نستخدم dataSync. */
+    private void startInForeground(Notification n) {
+        if (Build.VERSION.SDK_INT >= 35) startForeground(71, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
+        else if (Build.VERSION.SDK_INT >= 29) startForeground(71, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else startForeground(71, n);
+    }
+
+    /** أندرويد 15 يحدد 6 ساعات للخدمة، وعدم التوقف بعدها يسقط التطبيق. */
+    @Override public void onTimeout(int startId, int fgsType) { timedOut = true; cancelled.set(true); stopForeground(true); stopSelf(); }
+
+    private interface Job { void run() throws Exception; }
+
+    /** غلاف واحد لكل المهام: يلتقط حتى أخطاء المكتبات والذاكرة، ويحفظ النتيجة لو كانت الواجهة مغلقة. */
+    private void execute(String doneText, File output, Job job) {
+        // إيقاف هذا التشغيل فقط، حتى لا نلغي عملية جديدة بدأها المستخدم فوراً بعد النتيجة.
+        int finishedId = lastStartId;
+        try {
+            job.run();
+            finishedId = lastStartId;
+            if (completedPaths == null) completedPath = output.getAbsolutePath();
+            running = false; progress(100); notifyDone(completedPaths == null ? doneText : "اكتملت معالجة " + completedPaths.size() + " فيديو"); broadcast("done", 100, null);
+        } catch (Throwable e) {
+            Log.e("VideoX", "job failed", e);
+            if (output != null) output.delete();
+            boolean stopped = cancelled.get(); finishedId = lastStartId;
+            lastError = timedOut ? "أوقف أندرويد العملية لأنها تجاوزت الوقت المسموح بالخلفية" : stopped ? "تم إلغاء العملية" : e.getMessage() == null ? "فشلت المعالجة" : e.getMessage();
+            running = false;
+            stopForeground(true);
+            if (!stopped || timedOut) getSystemService(NotificationManager.class).notify(72, notification("لم تكتمل العملية", 0, true));
+            broadcast(stopped ? "cancelled" : "error", currentProgress, lastError);
+        } finally { stopSelf(finishedId); }
+    }
+
+    private void start(Intent intent) {
+        String kind = intent.getStringExtra("jobKind"), outputPath = intent.getStringExtra("output"), input = intent.getStringExtra("input");
+        File output = outputPath == null ? null : new File(outputPath);
+        Uri source = input == null ? null : Uri.parse(input);
+        long start = intent.getLongExtra("start", 0), end = intent.getLongExtra("end", 0);
+        if ("studio".equals(kind)) execute("اكتملت تعديلات Pro", output, () -> new FfmpegTranscoder(this, cancelled).studioEdit(source, output, start, end, intent.getIntExtra("rotation", 0), intent.getBooleanExtra("mirror", false), intent.getFloatExtra("speed", 1f), intent.getIntExtra("visual", 0), intent.getIntExtra("studioAudio", 0), intent.getBooleanExtra("stripMetadata", true), this::progress));
+        else if ("audio".equals(kind)) execute("اكتمل تحويل الصوت", output, () -> convertAudio(source, output, intent, start, end));
+        else if ("merge".equals(kind)) execute("اكتمل دمج المقاطع", output, () -> merge(intent.getStringArrayExtra("inputs"), output, intent.getBooleanExtra("fade", false)));
+        else if ("batch".equals(kind)) execute(null, null, () -> batch(intent));
+        else execute("اكتملت معالجة الفيديو", output, () -> {
+            VideoTranscoder.Options o = new VideoTranscoder.Options();
+            o.startMs = start; o.endMs = end; o.keepAudio = intent.getBooleanExtra("audio", true); o.outputFormat = intent.getStringExtra("outputFormat"); o.targetBytes = intent.getLongExtra("target", 0); o.aspect = intent.getStringExtra("aspect"); o.shortEdge = intent.getIntExtra("shortEdge", 0); o.videoBitrate = intent.getIntExtra("videoBitrate", 0); o.ratio = intent.getFloatExtra("ratio", 1f); o.frameRate = intent.getIntExtra("frameRate", 0); o.keepHdr = intent.getBooleanExtra("keepHdr", false);
+            video(source, output, o, intent.getIntExtra("audioBitrate", 128), intent.getIntExtra("audioSampleRate", 0), this::progress);
+        });
+    }
+
+    private void video(Uri source, File output, VideoTranscoder.Options o, int audioKbps, int sampleRate, VideoTranscoder.Listener listener) throws Exception {
+        String format = o.outputFormat; boolean container = format.startsWith("FFMPEG");
+        if (container) FfmpegTranscoder.requireAvailable();
+        VideoInfo info = new VideoInfo(this, source);
+        if (!info.hasAudio) o.keepAudio = false;
+        o.audioBitrateBps = audioKbps * 1000;
+        if (!FfmpegTranscoder.available()) { new VideoTranscoder(this, cancelled).transcode(source, output, o, listener); return; }
+        // الفيديو أولاً بدون صوت، ثم يؤخذ الصوت من الملف الأصلي مباشرة. هكذا يشتغل مع أي ترميز صوت وأي حاوية.
+        boolean audio = o.keepAudio; o.keepAudio = false;
+        long end = o.endMs > 0 ? o.endMs : info.durationMs, duration = end - o.startMs;
+        if (audio && o.targetBytes > 0) o.targetBytes = Math.max(1, o.targetBytes - audioKbps * 1000L * duration / 8000);
+        File temp = new File(output.getParentFile(), ".videox_temp_" + System.currentTimeMillis() + (format.startsWith("WEBM") ? ".webm" : format.startsWith("3GP") ? ".3gp" : ".mp4"));
+        try {
+            long target = o.targetBytes; int first = target > 0 ? 55 : 85;
+            encodeVideo(source, temp, o, info, end, p -> listener.onProgress(p * first / 100));
+            // بعض المشفّرات تتجاهل معدل البت وتطلع ملفاً أكبر من المطلوب. نقيس الناتج ونعيد مرة واحدة بمعدل مصحح.
+            if (target > 0 && temp.length() > target * 1.06) {
+                o.targetBytes = Math.max(1, (long) (target * .97 * target / temp.length()));
+                encodeVideo(source, temp, o, info, end, p -> listener.onProgress(first + p * (85 - first) / 100));
+            }
+            FfmpegTranscoder ffmpeg = new FfmpegTranscoder(this, cancelled); FfmpegTranscoder.Listener rest = p -> listener.onProgress(85 + p * 15 / 100);
+            if (audio) ffmpeg.muxAudio(temp, source, output, format, o.startMs, end, audioKbps, sampleRate, duration, rest); else ffmpeg.remuxSilent(temp, output, format, duration, rest);
+        } finally { temp.delete(); }
+    }
+
+    private void encodeVideo(Uri source, File temp, VideoTranscoder.Options o, VideoInfo info, long end, VideoTranscoder.Listener listener) throws Exception {
+        try { new VideoTranscoder(this, cancelled).transcode(source, temp, o, listener); }
+        catch (Exception e) {
+            Log.w("VideoX", "device encoder failed", e);
+            if (!info.hdr || cancelled.get() || o.outputFormat.startsWith("WEBM") || !FfmpegTranscoder.available()) throw e;
+            new FfmpegTranscoder(this, cancelled).hdrVideo(source, temp, o, info, end, listener::onProgress);
+        }
+    }
+
+    private void convertAudio(Uri source, File output, Intent intent, long start, long end) throws Exception {
+        String format = intent.getStringExtra("audioFormat"); int kbps = intent.getIntExtra("audioBitrate", 128), rate = intent.getIntExtra("audioSampleRate", 0); float gain = intent.getFloatExtra("gain", 1f);
+        if (!new VideoInfo(this, source).hasAudio) throw new IllegalArgumentException("هذا الفيديو لا يحتوي على صوت");
+        if (FfmpegTranscoder.available()) new FfmpegTranscoder(this, cancelled).convertAudio(source, output, format, kbps, rate, start, end, gain, this::progress);
+        else if ("MP3".equals(format)) new Mp3Transcoder(this, cancelled).convert(source, output, kbps, rate, start, end, gain, this::progress);
+        else if ("WAV".equals(format)) new WavTranscoder(this, cancelled).convert(source, output, rate, start, end, gain, this::progress);
+        else FfmpegTranscoder.requireAvailable();
+    }
+
+    private void merge(String[] values, File output, boolean fade) throws Exception {
+        ArrayList<Uri> inputs = new ArrayList<>(); for (String value : values) inputs.add(Uri.parse(value));
+        if (!fade) try { new VideoMerger(this, cancelled).merge(inputs, output, this::progress); return; }
+        catch (InterruptedException stopped) { throw stopped; }
+        catch (Exception mismatch) { if (cancelled.get()) throw mismatch; /* المقاطع مختلفة: نوحّدها بالمسار التالي */ }
+        new FfmpegTranscoder(this, cancelled).merge(inputs, output, output.getParentFile(), fade, this::progress);
+    }
+
+    private void batch(Intent intent) throws Exception {
+        String[] inputs = intent.getStringArrayExtra("inputs"); File dir = new File(intent.getStringExtra("outputDir")); FrameMath.Level level = FrameMath.Level.valueOf(intent.getStringExtra("level"));
+        ArrayList<String> results = new ArrayList<>(); String failure = null; int failed = 0;
+        for (int i = 0; i < inputs.length && !cancelled.get(); i++) {
+            File output = new File(dir, "VideoX_Batch_" + (i + 1) + "_" + System.currentTimeMillis() + ".mp4"); int item = i;
+            VideoTranscoder.Options o = new VideoTranscoder.Options();
+            try {
+                VideoInfo info = new VideoInfo(this, Uri.parse(inputs[i]));
+                FrameMath.Plan plan = FrameMath.plan(level, info.size, info.durationMs, info.width, info.height, info.frameRate, 128);
+                if (plan == null) o.ratio = level.ratio; else { o.targetBytes = plan.targetBytes; o.shortEdge = plan.shortEdge; o.frameRate = plan.frameRate; }
+                video(Uri.parse(inputs[i]), output, o, 128, 0, p -> progress((item * 100 + p) / inputs.length)); results.add(output.getAbsolutePath());
+            }
+            catch (Exception e) { output.delete(); if (!cancelled.get()) { failed++; failure = e.getMessage(); } }
+        }
+        // الملفات المكتملة تبقى للمستخدم حتى لو فشل بعضها أو ألغى البقية.
+        if (results.isEmpty()) { if (cancelled.get()) throw new InterruptedException("تم إلغاء العملية"); throw new IllegalStateException(failure == null ? "فشلت معالجة الدفعة" : failure); }
+        batchFailed = failed; completedPaths = results;
+    }
+
+    private void progress(int p){if(cancelled.get()||(p==currentProgress&&p>0))return;currentProgress=p;getSystemService(NotificationManager.class).notify(71,notification(currentLabel,p,false));broadcast("running",p,null);}
+    private void notifyDone(String text){getSystemService(NotificationManager.class).notify(71,notification(text,100,true));stopForeground(false);}
+    private Notification notification(String title,int p,boolean done){Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);PendingIntent pi=PendingIntent.getActivity(this,7,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setSmallIcon(R.drawable.ic_stat_videox).setContentTitle(title).setContentText(done?(lastError==null?"اضغط لعرض الملف":lastError):p+"%").setAutoCancel(done).setOnlyAlertOnce(true).setOngoing(!done).setContentIntent(pi);if(!done)b.setProgress(100,p,false);return b.build();}
+    private void broadcast(String state,int p,String error){Intent b=new Intent(ACTION_STATUS).setPackage(getPackageName()).putExtra("state",state).putExtra("progress",p);if(error!=null)b.putExtra("error",error);sendBroadcast(b);}
+    @Override public IBinder onBind(Intent intent){return null;}
+    @Override public void onDestroy(){if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();cancelled.set(true);executor.shutdown();super.onDestroy();}
+}

@@ -1,0 +1,3 @@
+-keep class com.mohannadsatlink.videox.** { *; }
+-keep class com.arthenica.** { *; }
+-keep class com.naman14.androidlame.** { *; }
