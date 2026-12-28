@@ -90,16 +90,16 @@ public final class SelfTest extends Instrumentation {
     /** معاينة 5 ثوانٍ، ثم المقارنة، ثم الضغط الكامل بنفس الإعدادات. وبعدها فتح كل شاشة جديدة. */
     private void userFlows() {
         try {
-            shot("home"); runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("long.mp4")), "ضغط")); Thread.sleep(3000);
+            runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("long.mp4")), "ضغط")); Thread.sleep(3000);
             tapAndWait("جرّب 5"); is(button("النتيجة ممتازة") != null, "preview page missing"); Thread.sleep(2500); shot("preview");
             File[] previews = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith(".videox_preview_")); is(previews != null && previews.length == 1, "preview file"); media(previews[0], 5000, true, true); previews[0].delete();
             tapAndWait("النتيجة ممتازة"); File[] full = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("long_VideoX_")); is(full != null && full.length == 1, "full file missing"); media(full[0], 15000, true, true);
             Thread.sleep(2500); shot("result"); passed++; line("PASS preview then full compression");
             runOnMainSync(() -> screen.screens.files()); Thread.sleep(700); is(button("حذف") != null && button("حفظ") != null, "files page"); shot("files"); full[0].delete();
             runOnMainSync(() -> screen.screens.library()); Thread.sleep(3500); shot("library"); passed++; line("PASS files and library screens");
-            for (String mode : new String[]{"تحرير", "GIF", "تقسيم", "قص"}) { runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), mode)); Thread.sleep(2600); is(button(mode.equals("تحرير") ? "بدء التعديل" : mode.equals("GIF") ? "أنشئ GIF" : mode.equals("قص") ? "بدء القص" : "ابدأ التقسيم") != null, "page " + mode); if (mode.equals("تحرير")) shot("pro"); }
-            ArrayList<Uri> photos = new ArrayList<>(); photos.add(Uri.parse(uri(photo().getName()))); runOnMainSync(() -> screen.screens.images(photos)); Thread.sleep(500); is(button("ابدأ ضغط الصور") != null, "images page"); passed++; line("PASS new pages open");
-            runOnMainSync(() -> screen.showHome());
+            for (String mode : new String[]{"تحرير", "GIF", "تقسيم", "قص"}) { runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), mode)); Thread.sleep(2600); is(button(mode.equals("تحرير") ? "بدء التعديل" : mode.equals("GIF") ? "أنشئ GIF" : mode.equals("قص") ? "بدء القص" : "ابدأ التقسيم") != null, "page " + mode); shot(mode.equals("تحرير") ? "pro" : mode.equals("GIF") ? "gif" : mode.equals("قص") ? "trim" : "split"); }
+            ArrayList<Uri> photos = new ArrayList<>(); photos.add(Uri.parse(uri(photo().getName()))); runOnMainSync(() -> screen.screens.images(photos)); Thread.sleep(500); is(button("ابدأ ضغط الصور") != null, "images page"); shot("images"); passed++; line("PASS new pages open");
+            runOnMainSync(() -> screen.showHome()); Thread.sleep(700); shot("home");
         } catch (Throwable e) { failed++; line("FAIL user flows: " + e); }
     }
 
@@ -112,7 +112,7 @@ public final class SelfTest extends Instrumentation {
     }
 
     private void newTools() throws Exception {
-        job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 2000L).putExtra("end", 5000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); is(i.durationMs >= 2800 && i.hasAudio, "duration " + i.durationMs); is(i.bitrateKbps > info(input("land.mp4")).bitrateKbps * .7, "quality changed"); });
+        job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 2000L).putExtra("end", 5000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); is(i.durationMs >= 2800 && i.hasAudio, "duration " + i.durationMs); java.util.List<Integer> copied = sampleSizes(f); is(copied.size() > 80 && sampleSizes(input("land.mp4")).containsAll(copied), "video was re-encoded"); });
         job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });
         for (String format : new String[]{"MP3", "M4A"}) job("tags and cover " + format, audio("land.mp4", format).putExtra("title", "أغنية تجربة").putExtra("artist", "Artist One").putExtra("cover", "frame"), "." + format.toLowerCase(), f -> {
             media(f, 6000, null, true); MediaMetadataRetriever r = new MediaMetadataRetriever(); try { r.setDataSource(f.getPath()); is("أغنية تجربة".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)), "title " + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)); is("Artist One".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)), "artist"); is(r.getEmbeddedPicture() != null, "no cover"); } finally { r.release(); } });
@@ -278,6 +278,13 @@ public final class SelfTest extends Instrumentation {
         finally { e.release(); }
         if (video != null) is(hasVideo == video, "video track=" + hasVideo); if (audio != null) is(hasAudio == audio, "audio track=" + hasAudio);
         if (durationMs > 0) near("duration", longest, durationMs, 250);
+    }
+    /** أحجام الفريمات بصمة كافية: إعادة الضغط تغيّرها كلها. */
+    private java.util.List<Integer> sampleSizes(File f) throws Exception {
+        MediaExtractor e = new MediaExtractor(); java.util.List<Integer> sizes = new ArrayList<>(); java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(4 << 20);
+        try { e.setDataSource(f.getPath()); for (int i = 0; i < e.getTrackCount(); i++) if (e.getTrackFormat(i).getString(MediaFormat.KEY_MIME).startsWith("video/")) e.selectTrack(i); while (e.getSampleTrackIndex() >= 0) { sizes.add(e.readSampleData(buffer, 0)); if (!e.advance()) break; } }
+        finally { e.release(); }
+        return sizes;
     }
     private int frames(File f) throws Exception {
         MediaExtractor e = new MediaExtractor(); int count = 0;

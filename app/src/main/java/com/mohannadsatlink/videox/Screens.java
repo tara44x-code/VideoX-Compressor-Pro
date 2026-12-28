@@ -148,7 +148,7 @@ final class Screens {
         a.homeScreen = false; long size = 0; for (Uri u : inputs) size += Storage.meta(a, u).size; long total = size;
         LinearLayout p = a.page(); p.addView(a.titleBar("ضغط الصور", a::showHome)); p.addView(a.label(inputs.size() + " صورة، بحجم " + VideoInfo.ltr(VideoInfo.bytes(total)), 16, Color.WHITE, true), a.matchTop(14)); p.addView(a.section("اختر قوة الضغط"));
         LevelPicker levels = new LevelPicker(a, false); String[] edges = {"حتى 1600 بكسل", "حتى 2560 بكسل", "الأبعاد الأصلية"}; for (FrameMath.Level l : FrameMath.Level.values()) levels.setResult(l, "", edges[l.ordinal()]); p.addView(levels, a.match());
-        p.addView(a.section("الصيغة")); Spinner format = a.styledSpinner(new String[]{"JPG — يفتح على كل جهاز", "WebP — حجم أصغر ويحفظ الشفافية"}); p.addView(format);
+        p.addView(a.section("الصيغة")); Spinner format = a.styledSpinner(new String[]{"JPG — يفتح على كل جهاز", "WebP — أصغر غالباً ويحفظ الشفافية"}); p.addView(format);
         p.addView(a.label("يُحذف موقع التصوير وبيانات الكاميرا من الصور الناتجة. الصور الأصلية لا تتغير.", 12, SOFT, false), a.matchTop(10));
         Button go = a.action("ابدأ ضغط الصور", MainActivity.VIOLET); go.setOnClickListener(v -> { String[] values = new String[inputs.size()]; for (int i = 0; i < values.length; i++) values[i] = inputs.get(i).toString();
             a.startJob(new Intent().putExtra("jobKind", "images").putExtra("inputs", values).putExtra("level", levels.level().name()).putExtra("webp", format.getSelectedItemPosition() == 1).putExtra("original", total).putExtra("expected", total / 2), "جاري ضغط الصور…"); });
