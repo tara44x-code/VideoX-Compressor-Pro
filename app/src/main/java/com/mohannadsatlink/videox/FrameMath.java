@@ -37,6 +37,19 @@ final class FrameMath {
         return result;
     }
 
+    /** عدد المقاطع عند التقسيم. باقٍ أقل من نصف ثانية ينضم للمقطع الأخير بدل ملف شبه فارغ. */
+    static int parts(long totalMs, long partMs) { return (int) Math.max(1, (totalMs + partMs - 500) / partMs); }
+
+    /** هل الإصدار المنشور أحدث؟ مثال: v5.10 أحدث من 5.9.1 */
+    static boolean newer(String published, String installed) {
+        String[] a = published.replaceAll("[^0-9.]", "").split("\\."), b = installed.replaceAll("[^0-9.]", "").split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int x = i < a.length && !a[i].isEmpty() ? Integer.parseInt(a[i]) : 0, y = i < b.length && !b[i].isEmpty() ? Integer.parseInt(b[i]) : 0;
+            if (x != y) return x > y;
+        }
+        return false;
+    }
+
     static boolean frameDue(long ptsUs, long dueUs) { return ptsUs + 1000 >= dueUs; }
 
     /** موعد الفريم التالي على شبكة ثابتة، حتى لا يتحول طلب 24 فريماً إلى 15. */

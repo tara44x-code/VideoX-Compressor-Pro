@@ -18,6 +18,7 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 
 /** يشغّل كل أدوات التطبيق على مقاطع حقيقية عبر خدمة الخلفية نفسها، ثم يفحص الملفات الناتجة. بدون مكتبات خارجية. */
 public final class SelfTest extends Instrumentation {
@@ -34,10 +35,11 @@ public final class SelfTest extends Instrumentation {
         app = getTargetContext();
         Bundle result = new Bundle();
         try {
-            for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4"}) copy(name);
+            for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4", "long.mp4"}) copy(name);
             screen = (MainActivity) startActivitySync(new Intent().setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             shots();
             trimBarOnAudioPage();
+            userFlows();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
         result.putString("stream", "\n" + report + "\nSELFTEST passed=" + passed + " failed=" + failed + "\n");
@@ -46,7 +48,7 @@ public final class SelfTest extends Instrumentation {
 
     /** صور للشاشات حتى تُراجع الواجهة بالعين. */
     private void shots() throws Exception {
-        Thread.sleep(2500); shot("home");
+        Thread.sleep(2500);
         for (String name : new String[]{"land.mp4", "hdr.mp4"}) {
             app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri(name))).setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             Thread.sleep(4000); getUiAutomation().executeShellCommand("input swipe 500 1700 500 500 300").close(); Thread.sleep(1500); shot(name.replace(".mp4", ""));
@@ -70,6 +72,74 @@ public final class SelfTest extends Instrumentation {
             Thread.sleep(400); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.contains("_VideoX_Audio_")); is(files != null && files.length == 1, "no audio file");
             media(files[0], 3000, false, true); files[0].delete(); passed++; line("PASS audio page trim bar");
         } catch (Throwable e) { failed++; line("FAIL audio page trim bar: " + e); }
+    }
+    private android.widget.Button button(String text) {
+        android.widget.Button[] found = new android.widget.Button[1]; runOnMainSync(() -> search(screen.getWindow().getDecorView(), text, found)); return found[0];
+    }
+    private static void search(android.view.View view, String text, android.widget.Button[] found) {
+        if (view instanceof android.widget.Button && ((android.widget.Button) view).getText().toString().contains(text)) { found[0] = (android.widget.Button) view; return; }
+        if (view instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) view).getChildCount(); i++) search(((android.view.ViewGroup) view).getChildAt(i), text, found);
+    }
+    private void tap(String text) throws Exception { android.widget.Button b = button(text); is(b != null, "no button: " + text); runOnMainSync(() -> b.performClick()); }
+    private void tapAndWait(String text) throws Exception {
+        long before = ProcessingService.startedAt; tap(text); long limit = System.currentTimeMillis() + 120_000;
+        while (ProcessingService.startedAt == before || ProcessingService.running) { is(System.currentTimeMillis() < limit, "timeout after " + text); Thread.sleep(50); }
+        Thread.sleep(600);
+    }
+
+    /** معاينة 5 ثوانٍ، ثم المقارنة، ثم الضغط الكامل بنفس الإعدادات. وبعدها فتح كل شاشة جديدة. */
+    private void userFlows() {
+        try {
+            shot("home"); runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("long.mp4")), "ضغط")); Thread.sleep(3000);
+            tapAndWait("جرّب 5"); is(button("النتيجة ممتازة") != null, "preview page missing"); Thread.sleep(2500); shot("preview");
+            File[] previews = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith(".videox_preview_")); is(previews != null && previews.length == 1, "preview file"); media(previews[0], 5000, true, true); previews[0].delete();
+            tapAndWait("النتيجة ممتازة"); File[] full = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("long_VideoX_")); is(full != null && full.length == 1, "full file missing"); media(full[0], 15000, true, true);
+            Thread.sleep(2500); shot("result"); passed++; line("PASS preview then full compression");
+            runOnMainSync(() -> screen.screens.files()); Thread.sleep(700); is(button("حذف") != null && button("حفظ") != null, "files page"); shot("files"); full[0].delete();
+            runOnMainSync(() -> screen.screens.library()); Thread.sleep(3500); shot("library"); passed++; line("PASS files and library screens");
+            for (String mode : new String[]{"تحرير", "GIF", "تقسيم", "قص"}) { runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), mode)); Thread.sleep(2600); is(button(mode.equals("تحرير") ? "بدء التعديل" : mode.equals("GIF") ? "أنشئ GIF" : mode.equals("قص") ? "بدء القص" : "ابدأ التقسيم") != null, "page " + mode); if (mode.equals("تحرير")) shot("pro"); }
+            ArrayList<Uri> photos = new ArrayList<>(); photos.add(Uri.parse(uri(photo().getName()))); runOnMainSync(() -> screen.screens.images(photos)); Thread.sleep(500); is(button("ابدأ ضغط الصور") != null, "images page"); passed++; line("PASS new pages open");
+            runOnMainSync(() -> screen.showHome());
+        } catch (Throwable e) { failed++; line("FAIL user flows: " + e); }
+    }
+
+    /** صورة ملفوفة 90 درجة ببيانات EXIF: أعلاها أحمر عند عرضها صحيحة. */
+    private File photo() throws Exception {
+        File file = input("photo.jpg"); int w = 2400, h = 1600; Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); java.util.Random random = new java.util.Random(1); int[] pixels = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int noise = random.nextInt(50); pixels[y * w + x] = x < w / 2 ? Color.rgb(200 + noise, noise, noise) : Color.rgb(noise, noise, 200 + noise); }
+        b.setPixels(pixels, 0, w, 0, 0, w, h); try (FileOutputStream out = new FileOutputStream(file)) { b.compress(Bitmap.CompressFormat.JPEG, 97, out); }
+        android.media.ExifInterface exif = new android.media.ExifInterface(file.getPath()); exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); exif.setAttribute(android.media.ExifInterface.TAG_MODEL, "SecretCamera"); exif.saveAttributes(); return file;
+    }
+
+    private void newTools() {
+        job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 2000L).putExtra("end", 5000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); is(i.durationMs >= 2800 && i.hasAudio, "duration " + i.durationMs); is(i.bitrateKbps > info(input("land.mp4")).bitrateKbps * .7, "quality changed"); });
+        job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });
+        for (String format : new String[]{"MP3", "M4A"}) job("tags and cover " + format, audio("land.mp4", format).putExtra("title", "أغنية تجربة").putExtra("artist", "Artist One").putExtra("cover", "frame"), "." + format.toLowerCase(), f -> {
+            media(f, 6000, null, true); MediaMetadataRetriever r = new MediaMetadataRetriever(); try { r.setDataSource(f.getPath()); is("أغنية تجربة".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)), "title " + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)); is("Artist One".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)), "artist"); is(r.getEmbeddedPicture() != null, "no cover"); } finally { r.release(); } });
+        many("five formats at once", new Intent().putExtra("jobKind", "audio").putExtra("input", uri("land.mp4")).putExtra("end", 6000L).putExtra("audioFormats", new String[]{"MP3", "M4A", "WAV", "AAC", "OGG"}), new String[]{".mp3", ".m4a", ".wav", ".aac", ".ogg"}, 5);
+        many("split into 2s parts", new Intent().putExtra("jobKind", "split").putExtra("input", uri("land.mp4")).putExtra("partMs", 2000L).putExtra("base", "selftest_multi"), null, 3);
+        try {
+            File source = photo(); long original = source.length();
+            for (FrameMath.Level level : FrameMath.Level.values()) for (boolean webp : new boolean[]{false, true}) {
+                File f = ImageCompressor.compress(app, Uri.parse(uri("photo.jpg")), Storage.outputDir(app), level, webp); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath()); int top = b.getPixel(b.getWidth() / 2, b.getHeight() / 5);
+                is(b.getHeight() > b.getWidth() && Color.red(top) > 150 && Color.blue(top) < 110, "photo orientation"); is(f.length() < original, "photo grew"); is(new android.media.ExifInterface(f.getPath()).getAttribute(android.media.ExifInterface.TAG_MODEL) == null, "camera data kept");
+                line("   photo " + level + (webp ? " WebP " : " JPG ") + original / 1024 + " KB -> " + f.length() / 1024 + " KB, " + b.getWidth() + "x" + b.getHeight()); f.delete();
+            }
+            passed++; line("PASS photo compression");
+        } catch (Throwable e) { failed++; line("FAIL photo compression: " + e); }
+        many("photo job", new Intent().putExtra("jobKind", "images").putExtra("inputs", new String[]{uri("photo.jpg")}).putExtra("level", "MEDIUM"), null, 1);
+        try {
+            is(FrameMath.newer("v5.10", "5.9.1") && FrameMath.newer("v6", "5.4-debug") && !FrameMath.newer("v5.4", "5.4-debug") && !FrameMath.newer("v5.3.1", "5.4"), "version compare");
+            is(FrameMath.parts(60_000, 30_000) == 2 && FrameMath.parts(60_300, 30_000) == 2 && FrameMath.parts(61_000, 30_000) == 3 && FrameMath.parts(9_000, 30_000) == 1, "parts"); passed++; line("PASS version and split math");
+        } catch (Throwable e) { failed++; line("FAIL " + e.getMessage()); }
+    }
+    /** مهام تنتج عدة ملفات. */
+    private void many(String name, Intent intent, String[] extensions, int expected) {
+        java.util.Set<String> before = new java.util.HashSet<>(java.util.Arrays.asList(Storage.outputDir(app).list()));
+        if (extensions != null) { String[] outputs = new String[extensions.length]; for (int i = 0; i < outputs.length; i++) outputs[i] = new File(Storage.outputDir(app), "selftest_multi" + extensions[i]).getPath(); intent.putExtra("outputs", outputs); }
+        try { run(intent); } catch (Throwable e) { line("   " + e); }
+        int count = 0; boolean ok = true; for (File f : Storage.outputDir(app).listFiles()) if (!before.contains(f.getName()) && !f.getName().startsWith(".")) { count++; ok &= f.length() > 1000; try { if (name.startsWith("split")) media(f, 2000, true, true); } catch (Exception e) { ok = false; line("   " + e.getMessage()); } f.delete(); }
+        ok &= count == expected; if (ok) passed++; else failed++; line((ok ? "PASS " : "FAIL ") + name + ": " + count + " files");
     }
     private static void find(android.view.View view, VideoTrimBar[] bar, android.widget.Button[] go) {
         if (view instanceof VideoTrimBar) bar[0] = (VideoTrimBar) view;
@@ -109,6 +179,7 @@ public final class SelfTest extends Instrumentation {
         toneMapFallback();
         shaders();
         legacy();
+        newTools();
         batch();
     }
 
@@ -179,18 +250,18 @@ public final class SelfTest extends Instrumentation {
     }
 
     private Intent video(String input, String format) { return new Intent().putExtra("jobKind", "video").putExtra("input", uri(input)).putExtra("outputFormat", format).putExtra("aspect", "الأصلي"); }
-    private Intent audio(String input, String format) throws Exception { return new Intent().putExtra("jobKind", "audio").putExtra("input", uri(input)).putExtra("audioFormat", format).putExtra("end", info(input(input)).durationMs); }
+    private Intent audio(String input, String format) throws Exception { return new Intent().putExtra("jobKind", "audio").putExtra("input", uri(input)).putExtra("audioFormats", new String[]{format}).putExtra("end", info(input(input)).durationMs); }
     private Intent studio() { return new Intent().putExtra("jobKind", "studio").putExtra("input", uri("port.mp4")).putExtra("end", 3000L); }
 
     private void job(String name, Intent intent, String extension, Check check) {
         File output = new File(Storage.outputDir(app), "selftest_out" + extension); output.delete(); long began = System.currentTimeMillis();
-        try { run(intent.putExtra("output", output.getPath())); is(output.isFile() && output.length() > 0, "no output, see logcat"); check.run(output); passed++; line("PASS " + name + " (" + (System.currentTimeMillis() - began) / 1000 + "s)"); }
+        try { run(intent.putExtra("output", output.getPath()).putExtra("outputs", new String[]{output.getPath()})); is(output.isFile() && output.length() > 0, "no output, see logcat"); check.run(output); passed++; line("PASS " + name + " (" + (System.currentTimeMillis() - began) / 1000 + "s)"); }
         catch (Throwable e) { failed++; line("FAIL " + name + ": " + e.getMessage()); }
         output.delete();
     }
     private void fails(String name, Intent intent, String extension) {
         File output = new File(Storage.outputDir(app), "selftest_out" + extension); output.delete();
-        try { run(intent.putExtra("output", output.getPath())); is(!output.exists(), "file should not exist"); passed++; line("PASS " + name + " reports an error"); }
+        try { run(intent.putExtra("output", output.getPath()).putExtra("outputs", new String[]{output.getPath()})); is(!output.exists(), "file should not exist"); passed++; line("PASS " + name + " reports an error"); }
         catch (Throwable e) { failed++; line("FAIL " + name + ": " + e.getMessage()); }
     }
     private void run(Intent intent) throws Exception {
@@ -201,11 +272,11 @@ public final class SelfTest extends Instrumentation {
         Thread.sleep(400);
     }
 
-    private void media(File f, long durationMs, boolean video, Boolean audio) throws Exception {
+    private void media(File f, long durationMs, Boolean video, Boolean audio) throws Exception {
         MediaExtractor e = new MediaExtractor(); boolean hasVideo = false, hasAudio = false; long longest = 0;
         try { e.setDataSource(f.getPath()); for (int i = 0; i < e.getTrackCount(); i++) { MediaFormat m = e.getTrackFormat(i); String mime = m.getString(MediaFormat.KEY_MIME); hasVideo |= mime.startsWith("video/"); hasAudio |= mime.startsWith("audio/"); if (m.containsKey(MediaFormat.KEY_DURATION)) longest = Math.max(longest, m.getLong(MediaFormat.KEY_DURATION) / 1000); } }
         finally { e.release(); }
-        is(hasVideo == video, "video track=" + hasVideo); if (audio != null) is(hasAudio == audio, "audio track=" + hasAudio);
+        if (video != null) is(hasVideo == video, "video track=" + hasVideo); if (audio != null) is(hasAudio == audio, "audio track=" + hasAudio);
         if (durationMs > 0) near("duration", longest, durationMs, 250);
     }
     private int frames(File f) throws Exception {

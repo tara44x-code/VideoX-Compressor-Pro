@@ -47,8 +47,17 @@ final class FfmpegTranscoder {
         run(FfmpegCommands.remuxSilent(video.getAbsolutePath(), output.getAbsolutePath(), format), durationMs, listener, "فشل تحويل الصيغة");
     }
 
-    void convertAudio(Uri input, File output, String format, int kbps, int sampleRate, long startMs, long endMs, float gain, Listener listener) throws Exception {
-        run(FfmpegCommands.audio(path(input), output.getAbsolutePath(), format, kbps, sampleRate, startMs, endMs, gain), endMs - startMs, listener, "فشل تحويل الصوت");
+    void convertAudio(Uri input, File output, String format, int kbps, int sampleRate, long startMs, long endMs, float gain, String title, String artist, File cover, Listener listener) throws Exception {
+        run(FfmpegCommands.audio(path(input), output.getAbsolutePath(), format, kbps, sampleRate, startMs, endMs, gain, title, artist, cover == null ? null : cover.getAbsolutePath()), endMs - startMs, listener, "فشل تحويل الصوت");
+    }
+
+    void trimCopy(Uri input, File output, long startMs, long endMs, boolean audio, Listener listener) throws Exception {
+        run(FfmpegCommands.trimCopy(path(input), output.getAbsolutePath(), startMs, endMs, audio), endMs - startMs, listener, "فشل القص الفوري");
+        if (!hasVideo(output)) throw new IllegalStateException("القص الفوري لم ينتج صورة");
+    }
+
+    void gif(Uri input, File output, long startMs, long endMs, int width, int fps, Listener listener) throws Exception {
+        run(FfmpegCommands.gif(path(input), output.getAbsolutePath(), startMs, endMs, width, fps, color(new VideoInfo(context, input))), endMs - startMs, listener, "فشل إنشاء GIF");
     }
 
     void studioEdit(Uri input, File output, long startMs, long endMs, int rotation, boolean mirror, float speed, int visual, int audioMode, boolean stripMetadata, Listener listener) throws Exception {

@@ -63,10 +63,18 @@ final class FfmpegCommands {
         return a;
     }
 
-    static List<String> audio(String source, String output, String format, int kbps, int sampleRate, long startMs, long endMs, float gain) {
+    static List<String> audio(String source, String output, String format, int kbps, int sampleRate, long startMs, long endMs, float gain, String title, String artist, String cover) {
+        boolean picture = cover != null && ("MP3".equals(format) || "M4A".equals(format));
         List<String> a = list("-y", "-ss", seconds(startMs));
         if (endMs > startMs) add(a, "-t", seconds(endMs - startMs));
-        add(a, "-i", source, "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "2");
+        add(a, "-i", source);
+        if (picture) add(a, "-i", cover);
+        add(a, "-map", "0:a:0");
+        if (picture) add(a, "-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)");
+        else a.add("-vn");
+        add(a, "-sn", "-dn", "-ac", "2", "-map_metadata", "-1");
+        if (title != null && !title.isEmpty()) add(a, "-metadata", "title=" + title);
+        if (artist != null && !artist.isEmpty()) add(a, "-metadata", "artist=" + artist);
         if (Math.abs(gain - 1f) > .001f) add(a, "-af", String.format(Locale.US, gain > 1f ? "volume=%.2f,alimiter=limit=0.97:level=0" : "volume=%.2f", gain));
         if (sampleRate > 0) add(a, "-ar", String.valueOf(sampleRate));
         switch (format) {
@@ -121,6 +129,19 @@ final class FfmpegCommands {
         videoEncoder(a, encoder, FrameMath.even(width * (double) height * 30 * .13));
         add(a, "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", "-f", "mp4", output);
         return a;
+    }
+
+    /** قص بدون إعادة ضغط. البداية تقع على أقرب فريم أساسي قبل الوقت المختار. */
+    static List<String> trimCopy(String source, String output, long startMs, long endMs, boolean audio) {
+        List<String> a = list("-y", "-ss", seconds(startMs), "-i", source, "-t", seconds(endMs - startMs), "-map", "0:v:0");
+        if (audio) add(a, "-map", "0:a:0?");
+        add(a, "-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", output);
+        return a;
+    }
+
+    static List<String> gif(String source, String output, long startMs, long endMs, int width, int fps, VideoInfoColor color) {
+        String filter = "[0:v:0]" + (color.hdr ? color(color) + "," : "") + "fps=" + fps + ",scale=w='min(" + width + "\\,iw)':h=-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle";
+        return list("-y", "-ss", seconds(startMs), "-t", seconds(endMs - startMs), "-i", source, "-filter_complex", filter, "-an", "-loop", "0", "-f", "gif", output);
     }
 
     static List<String> concat(String listFile, String output) {

@@ -4,6 +4,8 @@ app=com.mohannadsatlink.videox.debug; mkdir -p ci-out
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell settings put system screen_off_timeout 1800000; adb logcat -c
+for f in land port; do adb push app/src/androidTest/assets/$f.mp4 /sdcard/Movies/ >/dev/null; done
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
 shot() { adb exec-out screencap -p > "ci-out/$1.png"; }
 tap() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > ci-out/ui.xml
   python3 - "$1" <<'P' | xargs -r adb shell input tap
@@ -15,7 +17,7 @@ P
 adb shell am start -W -n $app/com.mohannadsatlink.videox.MainActivity; sleep 5; shot home1; sleep 1; shot home2
 adb shell input swipe 500 1500 500 200 300; sleep 2; tap "الإعدادات ومعلومات"; sleep 3; shot settings1; adb shell input swipe 500 1500 500 200 300; sleep 2; shot settings2
 timeout 1500 adb shell am instrument -w $app.test/com.mohannadsatlink.videox.SelfTest | tee ci-out/selftest.txt
-for n in home land hdr audio; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
+for n in home preview result files library pro audio hdr; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
 adb logcat -d -s VideoX:V SelfTest:V AndroidRuntime:E ffmpeg-kit:E > ci-out/logcat.txt
 python3 scripts/ci_report.py
 grep -q "SELFTEST passed=.* failed=0" ci-out/selftest.txt
