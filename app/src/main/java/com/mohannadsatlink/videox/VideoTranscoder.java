@@ -201,7 +201,7 @@ final class VideoTranscoder {
                         ByteBuffer buffer = decoder.getInputBuffer(index);
                         int size = extractor.readSampleData(buffer, 0);
                         long pts = extractor.getSampleTime();
-                        if (size < 0 || pts < 0 || pts > endUs) {
+                        if (size < 0 || pts > endUs) {
                             decoder.queueInputBuffer(index, 0, 0, Math.max(startUs, endUs), MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;
                         } else {
@@ -260,7 +260,9 @@ final class VideoTranscoder {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         while (!cancel.get()) {
             long time = ex.getSampleTime();
-            if (time < 0 || time > endUs) break;
+            if (ex.getSampleTrackIndex() < 0 || time > endUs) break;
+            // أول عينة صوت توقيتها سالب بملفات كثيرة، وهذا ليس نهاية الملف.
+            if (time < startUs) { ex.advance(); continue; }
             buffer.clear(); int size = ex.readSampleData(buffer, 0); if (size < 0) break;
             info.set(0, size, Math.max(0, time - startUs), MediaCodec.BUFFER_FLAG_KEY_FRAME);
             muxer.writeSampleData(outTrack, buffer, info); ex.advance();

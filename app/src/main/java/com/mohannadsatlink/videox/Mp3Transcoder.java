@@ -83,7 +83,7 @@ final class Mp3Transcoder {
                         ByteBuffer inputBuffer = decoder.getInputBuffer(inputIndex);
                         int size = extractor.readSampleData(inputBuffer, 0);
                         long pts = extractor.getSampleTime();
-                        if (size < 0 || pts < 0 || pts > endUs) {
+                        if (size < 0 || pts > endUs) {
                             decoder.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;
                         } else {

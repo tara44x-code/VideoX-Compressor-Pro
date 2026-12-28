@@ -22,6 +22,9 @@ final class VideoInfo {
     float frameRate;
     boolean hasAudio;
     boolean hdr;
+    boolean pq;
+    /** مصفوفة الألوان ومداها بأسماء FFmpeg. */
+    String matrix = "bt709", range = "tv";
     String mime = "video";
 
     VideoInfo(Context context, Uri uri) throws Exception {
@@ -56,6 +59,10 @@ final class VideoInfo {
                 String type = format.getString(MediaFormat.KEY_MIME);
                 if (type == null || !type.startsWith("video/")) continue;
                 hdr = VideoTranscoder.isHdr(format);
+                pq = format.containsKey(MediaFormat.KEY_COLOR_TRANSFER) && format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) == MediaFormat.COLOR_TRANSFER_ST2084;
+                int standard = format.containsKey(MediaFormat.KEY_COLOR_STANDARD) ? format.getInteger(MediaFormat.KEY_COLOR_STANDARD) : 0;
+                if (standard == MediaFormat.COLOR_STANDARD_BT601_NTSC || standard == MediaFormat.COLOR_STANDARD_BT601_PAL || standard == 0 && Math.max(width, height) < 1280) matrix = "bt601";
+                if (format.containsKey(MediaFormat.KEY_COLOR_RANGE) && format.getInteger(MediaFormat.KEY_COLOR_RANGE) == MediaFormat.COLOR_RANGE_FULL) range = "pc";
                 if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) frameRate = format.getInteger(MediaFormat.KEY_FRAME_RATE);
                 break;
             }

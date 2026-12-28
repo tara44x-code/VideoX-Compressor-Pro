@@ -62,10 +62,10 @@ final class VideoMerger {
         try {
             setSource(ex, uri); int track = find(ex, prefix); if (track < 0) return offset;
             ex.selectTrack(track); ByteBuffer buffer = ByteBuffer.allocateDirect(2 * 1024 * 1024);
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo(); long first = -1, last = offset;
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo(); long first = Long.MIN_VALUE, last = offset;
             while (!cancelled.get()) {
-                long t = ex.getSampleTime(); if (t < 0) break;
-                if (first < 0) first = t;
+                if (ex.getSampleTrackIndex() < 0) break; // توقيت أول عينة قد يكون سالباً
+                long t = ex.getSampleTime(); if (first == Long.MIN_VALUE) first = t;
                 buffer.clear(); int size = ex.readSampleData(buffer, 0); if (size < 0) break;
                 last = offset + Math.max(0, t - first); info.set(0, size, last, ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC);
                 muxer.writeSampleData(outTrack, buffer, info); ex.advance();

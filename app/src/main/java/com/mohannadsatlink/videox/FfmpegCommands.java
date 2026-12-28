@@ -9,13 +9,30 @@ import java.util.Locale;
 final class FfmpegCommands {
     /** بالترتيب: مشفّر الهاتف، ثم OpenH264 المدمج، ثم MPEG-4 كحل أخير. libx264 غير موجود في المكتبة المضمنة. */
     static final String[] VIDEO_ENCODERS = {"h264_mediacodec", "libopenh264", "mpeg4"};
-    static final String TONE_MAP = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+    /** يوحّد ألوان أي مصدر إلى BT.709 مع كتابة بياناتها بالملف، ويحوّل HDR إلى SDR. */
+    static String color(VideoInfoColor c) {
+        String done = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
+        if (c.hdr) return "zscale=min=bt2020nc:pin=bt2020:rin=tv:tin=" + (c.pq ? "smpte2084" : "arib-std-b67") + ":t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," + done;
+        if ("bt709".equals(c.matrix) && "tv".equals(c.range)) return done;
+        return "scale=in_color_matrix=" + c.matrix + ":out_color_matrix=bt709:in_range=" + c.range + ":out_range=tv,format=yuv420p," + done;
+    }
+
+    static final class VideoInfoColor {
+        final boolean hdr, pq; final String matrix, range;
+        VideoInfoColor(boolean hdr, boolean pq, String matrix, String range) { this.hdr = hdr; this.pq = pq; this.matrix = matrix; this.range = range; }
+    }
+
+    /** ثانية واحدة سوداء لمعرفة هل المشفّر يشتغل فعلاً على هذا الهاتف. */
+    static List<String> probe(String encoder, String output) {
+        List<String> a = list("-y", "-filter_complex", "color=black:s=640x360:r=30:d=1,format=yuv420p[v]", "-map", "[v]");
+        videoEncoder(a, encoder, 1_000_000); add(a, "-f", "mp4", output); return a;
+    }
     private FfmpegCommands() {}
 
     /** مسار احتياطي لفيديو HDR عندما لا يقدر الهاتف يفك 10-bit. أبطأ لكنه لا يعتمد على العتاد. */
-    static List<String> hdrVideo(String source, String output, String encoder, int bitrate, long startMs, long endMs, int width, int height, int fps) {
+    static List<String> hdrVideo(String source, String output, String encoder, int bitrate, long startMs, long endMs, int width, int height, int fps, VideoInfoColor color) {
         List<String> a = list("-y", "-ss", seconds(startMs), "-t", seconds(endMs - startMs), "-i", source, "-map", "0:v:0", "-an", "-vf",
-                "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase,crop=" + width + ":" + height + "," + TONE_MAP + (fps > 0 ? ",fps=" + fps : ""));
+                "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase,crop=" + width + ":" + height + "," + color(color) + (fps > 0 ? ",fps=" + fps : ""));
         videoEncoder(a, encoder, bitrate); add(a, "-map_metadata", "-1", "-f", "mp4", output);
         return a;
     }
@@ -64,12 +81,12 @@ final class FfmpegCommands {
         return a;
     }
 
-    static List<String> studio(String source, String output, String encoder, int videoBitrate, long startMs, long endMs, int rotation, boolean mirror, float speed, int visual, int audioMode, boolean stripMetadata, boolean hdr) {
+    static List<String> studio(String source, String output, String encoder, int videoBitrate, long startMs, long endMs, int rotation, boolean mirror, float speed, int visual, int audioMode, boolean stripMetadata, VideoInfoColor color) {
         // ‎-t قبل ‎-i: يحدد الجزء المقروء من الأصل. بعده كان يقطع الناتج عند تغيير السرعة.
         List<String> a = list("-y", "-ss", seconds(startMs), "-t", seconds(endMs - startMs), "-i", source, "-map", "0:v:0");
         if (audioMode != 3) add(a, "-map", "0:a:0?");
         List<String> vf = new ArrayList<>();
-        if (hdr) vf.add(TONE_MAP);
+        vf.add(color(color));
         if (rotation == 90) vf.add("transpose=1"); else if (rotation == -90) vf.add("transpose=2"); else if (rotation == 180) { vf.add("hflip"); vf.add("vflip"); }
         if (mirror) vf.add("hflip");
         // مرشح eq غير موجود في المكتبة المضمنة (نسخة LGPL)، والبديل lutyuv مع hue.
@@ -95,9 +112,9 @@ final class FfmpegCommands {
     }
 
     /** يوحّد المقطع: نفس الأبعاد و30 فريم وصوت ستيريو 48kHz، ويضيف صمتاً إذا المقطع بلا صوت. */
-    static List<String> normalizeClip(String source, String output, String encoder, int width, int height, long durationMs, boolean hasAudio, boolean hdr) {
+    static List<String> normalizeClip(String source, String output, String encoder, int width, int height, long durationMs, boolean hasAudio, VideoInfoColor color) {
         String length = seconds(durationMs);
-        String filter = "[0:v:0]scale=" + width + ":" + height + ":force_original_aspect_ratio=decrease," + (hdr ? TONE_MAP + "," : "") + "pad=" + width + ":" + height
+        String filter = "[0:v:0]scale=" + width + ":" + height + ":force_original_aspect_ratio=decrease," + color(color) + ",pad=" + width + ":" + height
                 + ":(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,tpad=stop=-1:stop_mode=clone,format=yuv420p[v];"
                 + (hasAudio ? "[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[a]" : "anullsrc=r=48000:cl=stereo[a]");
         List<String> a = list("-y", "-i", source, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-t", length);
@@ -113,7 +130,7 @@ final class FfmpegCommands {
     static List<String> fade(List<String> clips, long[] durationsMs, double fade, String encoder, int videoBitrate, String output) {
         List<String> a = list("-y"); for (String clip : clips) add(a, "-i", clip);
         StringBuilder f = new StringBuilder();
-        for (int i = 0; i < clips.size(); i++) f.append('[').append(i).append(":v]settb=AVTB,fps=30[c").append(i).append("];");
+        for (int i = 0; i < clips.size(); i++) f.append('[').append(i).append(":v]settb=AVTB,fps=30,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[c").append(i).append("];");
         String video = "c0", audio = "0:a"; double offset = 0;
         for (int i = 1; i < clips.size(); i++) {
             offset += durationsMs[i - 1] / 1000d - fade;

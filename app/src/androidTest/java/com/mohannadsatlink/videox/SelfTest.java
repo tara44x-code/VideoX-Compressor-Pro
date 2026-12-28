@@ -74,15 +74,16 @@ public final class SelfTest extends Instrumentation {
         job("extract MP3 part, louder", audio("land.mp4", "MP3").putExtra("start", 1000L).putExtra("end", 4000L).putExtra("gain", 2f), ".mp3", f -> media(f, 3000, false, true));
         fails("MP3 from silent video", audio("silent.mp4", "MP3"), ".mp3");
         String[] mixed = {uri("land.mp4"), uri("silent.mp4"), uri("port.mp4")};
-        job("merge mixed", new Intent().putExtra("jobKind", "merge").putExtra("inputs", mixed), ".mp4", f -> media(f, 12000, true, true));
+        job("merge mixed", new Intent().putExtra("jobKind", "merge").putExtra("inputs", mixed), ".mp4", f -> { media(f, 12000, true, true); is(info(f).width == 1280, "width " + info(f).width); });
         job("merge fade", new Intent().putExtra("jobKind", "merge").putExtra("inputs", mixed).putExtra("fade", true), ".mp4", f -> media(f, 10000, true, true));
         job("merge same", new Intent().putExtra("jobKind", "merge").putExtra("inputs", new String[]{uri("port.mp4"), uri("port.mp4")}), ".mp4", f -> { media(f, 6000, true, true); upright(f, 720, 1280); });
-        for (int visual = 1; visual <= 3; visual++) job("studio visual " + visual, studio().putExtra("visual", visual).putExtra("studioAudio", visual), ".mp4", f -> media(f, 3000, true, null));
+        for (int visual = 1; visual <= 3; visual++) job("studio visual " + visual, studio().putExtra("visual", visual).putExtra("studioAudio", visual), ".mp4", f -> { media(f, 3000, true, null); upright(f, 720, 1280); });
         job("studio slow", studio().putExtra("speed", .5f), ".mp4", f -> media(f, 6000, true, true));
         line("HDR detected: " + info(input("hdr.mp4")).hdr + ", device can keep HDR: " + VideoTranscoder.canKeepHdr());
         is(info(input("hdr.mp4")).hdr, "hdr.mp4 not detected as HDR");
         job("HDR to SDR", video("hdr.mp4", "MP4_AVC").putExtra("ratio", .8f), ".mp4", f -> { media(f, 2000, true, true); is(!info(f).hdr, "still HDR"); colors(f); });
         toneMapFallback();
+        legacy();
         batch();
     }
 
@@ -94,6 +95,21 @@ public final class SelfTest extends Instrumentation {
             media(f, 2000, true, false); colors(f); passed++; line("PASS HDR software fallback");
         } catch (Throwable e) { failed++; line("FAIL HDR software fallback: " + e); }
         f.delete();
+    }
+
+    /** مسار هواتف 32-bit: بدون FFmpeg، يُستدعى مباشرة لأن المحاكي 64-bit. */
+    private void legacy() {
+        java.util.concurrent.atomic.AtomicBoolean go = new java.util.concurrent.atomic.AtomicBoolean(); Uri land = Uri.parse(uri("land.mp4"));
+        for (String kind : new String[]{"mp3", "wav", "mp4"}) {
+            File f = new File(Storage.outputDir(app), "selftest_legacy." + kind);
+            try {
+                if (kind.equals("mp3")) new Mp3Transcoder(app, go).convert(land, f, 128, 0, 0, 6000, 1f, p -> {});
+                else if (kind.equals("wav")) new WavTranscoder(app, go).convert(land, f, 48000, 0, 6000, 1f, p -> {});
+                else { VideoTranscoder.Options o = new VideoTranscoder.Options(); o.ratio = .5f; new VideoTranscoder(app, go).transcode(land, f, o, p -> {}); }
+                media(f, 6000, kind.equals("mp4"), true); passed++; line("PASS 32-bit path " + kind);
+            } catch (Throwable e) { failed++; line("FAIL 32-bit path " + kind + ": " + e); }
+            f.delete();
+        }
     }
 
     private void batch() throws Exception {

@@ -27,6 +27,8 @@ final class FfmpegTranscoder {
 
     private final Context context;
     private final AtomicBoolean cancelled;
+    /** أول مشفّر ثبت أنه يشتغل على هذا الهاتف؛ يُفحص مرة واحدة لكل تشغيل. */
+    private static volatile int workingEncoder = -1;
     private int encoderIndex;
 
     FfmpegTranscoder(Context context, AtomicBoolean cancelled) { this.context = context.getApplicationContext(); this.cancelled = cancelled; }
@@ -54,7 +56,7 @@ final class FfmpegTranscoder {
         float safeSpeed = Math.max(.5f, Math.min(2f, speed));
         int bitrate = (int) Math.max(1_500_000, Math.min(20_000_000, info.bitrateKbps * 1100L));
         long duration = (long) ((endMs - startMs) / safeSpeed);
-        encode(encoder -> FfmpegCommands.studio(path(input), output.getAbsolutePath(), encoder, bitrate, startMs, endMs, rotation, mirror, safeSpeed, visual, audioMode, stripMetadata, info.hdr), output, duration, listener, "فشل تطبيق تعديلات Pro");
+        encode(encoder -> FfmpegCommands.studio(path(input), output.getAbsolutePath(), encoder, bitrate, startMs, endMs, rotation, mirror, safeSpeed, visual, audioMode, stripMetadata, color(info)), output, duration, listener, "فشل تطبيق تعديلات Pro");
     }
 
     void hdrVideo(Uri input, File output, VideoTranscoder.Options o, VideoInfo info, long endMs, Listener listener) throws Exception {
@@ -62,7 +64,7 @@ final class FfmpegTranscoder {
         int bitrate = o.targetBytes > 0 ? FrameMath.targetBitrate(o.targetBytes, duration, 0) : o.videoBitrate > 0 ? o.videoBitrate
                 : FrameMath.autoBitrate(o.ratio, info.bitrateKbps * 1000L, (long) info.width * info.height, (long) size[0] * size[1]);
         int fps = o.frameRate > 0 && (info.frameRate <= 0 || o.frameRate < info.frameRate) ? o.frameRate : 0;
-        encode(encoder -> FfmpegCommands.hdrVideo(path(input), output.getAbsolutePath(), encoder, bitrate, o.startMs, endMs, size[0], size[1], fps), output, duration, listener, "فشل تحويل فيديو HDR");
+        encode(encoder -> FfmpegCommands.hdrVideo(path(input), output.getAbsolutePath(), encoder, bitrate, o.startMs, endMs, size[0], size[1], fps, color(info)), output, duration, listener, "فشل تحويل فيديو HDR");
     }
 
     /** يدمج أي مقاطع مهما اختلفت دقتها أو اتجاهها أو صوتها. */
@@ -78,7 +80,7 @@ final class FfmpegTranscoder {
                 shortest = Math.min(shortest, info.durationMs); total += info.durationMs;
                 File clip = new File(workDir, ".videox_clip_" + System.currentTimeMillis() + "_" + i + ".mp4"); temps.add(clip); clips.add(clip.getAbsolutePath());
                 Uri source = inputs.get(i); int w = width, h = height, index = i;
-                encode(encoder -> FfmpegCommands.normalizeClip(path(source), clip.getAbsolutePath(), encoder, w, h, info.durationMs, info.hasAudio, info.hdr), clip, info.durationMs, p -> listener.onProgress((index * share + p * share / 100) / count), "فشل تجهيز المقطع " + (i + 1));
+                encode(encoder -> FfmpegCommands.normalizeClip(path(source), clip.getAbsolutePath(), encoder, w, h, info.durationMs, info.hasAudio, color(info)), clip, info.durationMs, p -> listener.onProgress((index * share + p * share / 100) / count), "فشل تجهيز المقطع " + (i + 1));
             }
             if (fade) {
                 double seconds = Math.min(1d, shortest / 1000d / 2.5d); int bitrate = width >= 1920 || height >= 1920 ? 8_000_000 : 4_000_000; long finalDuration = total - Math.round((count - 1) * seconds * 1000);
@@ -94,6 +96,7 @@ final class FfmpegTranscoder {
 
     /** يجرب مشفّر الهاتف أولاً، وإذا رفض ينتقل للمشفّرات المدمجة ويبقى عليها لبقية المقاطع. */
     private void encode(Command command, File output, long durationMs, Listener listener, String error) throws Exception {
+        encoderIndex = Math.max(encoderIndex, workingEncoder());
         while (true) {
             try {
                 run(command.build(FfmpegCommands.VIDEO_ENCODERS[encoderIndex]), durationMs, listener, error);
@@ -103,6 +106,20 @@ final class FfmpegTranscoder {
             }
             catch (IllegalStateException failed) { output.delete(); if (encoderIndex >= FfmpegCommands.VIDEO_ENCODERS.length - 1) throw failed; encoderIndex++; }
         }
+    }
+
+    private static FfmpegCommands.VideoInfoColor color(VideoInfo info) { return new FfmpegCommands.VideoInfoColor(info.hdr, info.pq, info.matrix, info.range); }
+
+    private int workingEncoder() throws Exception {
+        if (workingEncoder >= 0) return workingEncoder;
+        File sample = new File(context.getCacheDir(), "videox_probe.mp4");
+        for (int i = 0; i < FfmpegCommands.VIDEO_ENCODERS.length; i++) {
+            try { run(FfmpegCommands.probe(FfmpegCommands.VIDEO_ENCODERS[i], sample.getAbsolutePath()), 1000, p -> {}, "probe"); if (hasVideo(sample)) { workingEncoder = i; break; } }
+            catch (IllegalStateException unsupported) { /* التالي */ } finally { sample.delete(); }
+        }
+        if (workingEncoder < 0) workingEncoder = FfmpegCommands.VIDEO_ENCODERS.length - 1;
+        Log.i("VideoX", "software pipeline encoder: " + FfmpegCommands.VIDEO_ENCODERS[workingEncoder]);
+        return workingEncoder;
     }
 
     private static boolean hasVideo(File file) {
@@ -125,7 +142,7 @@ final class FfmpegTranscoder {
         boolean stopping = false;
         while (!done.await(300, TimeUnit.MILLISECONDS)) if (cancelled.get() && !stopping) { stopping = true; FFmpegKit.cancel(session.getSessionId()); }
         if (cancelled.get()) throw new InterruptedException("تم إلغاء العملية");
-        String full = session.getAllLogsAsString(); if (full != null) for (String l : full.substring(Math.max(0, full.length() - 2500)).split("\n")) Log.i("VideoXff", l);
+        String full = session.getAllLogsAsString(); if (full != null) for (String l : full.substring(Math.max(0, full.length() - 900)).split("\n")) Log.i("VideoXff", l);
         if (!ReturnCode.isSuccess(session.getReturnCode())) { String reason = lastLine(session.getAllLogsAsString()); throw new IllegalStateException(error + (reason.isEmpty() ? "" : " — " + reason)); }
         listener.onProgress(100);
     }
