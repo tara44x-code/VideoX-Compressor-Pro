@@ -111,7 +111,7 @@ public final class SelfTest extends Instrumentation {
         android.media.ExifInterface exif = new android.media.ExifInterface(file.getPath()); exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); exif.setAttribute(android.media.ExifInterface.TAG_MODEL, "SecretCamera"); exif.saveAttributes(); return file;
     }
 
-    private void newTools() {
+    private void newTools() throws Exception {
         job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 2000L).putExtra("end", 5000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); is(i.durationMs >= 2800 && i.hasAudio, "duration " + i.durationMs); is(i.bitrateKbps > info(input("land.mp4")).bitrateKbps * .7, "quality changed"); });
         job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });
         for (String format : new String[]{"MP3", "M4A"}) job("tags and cover " + format, audio("land.mp4", format).putExtra("title", "أغنية تجربة").putExtra("artist", "Artist One").putExtra("cover", "frame"), "." + format.toLowerCase(), f -> {
