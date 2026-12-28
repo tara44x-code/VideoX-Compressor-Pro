@@ -1,4 +1,4 @@
-# VideoX Compressor Pro 5.3
+# VideoX Compressor Pro 5.3.1
 
 ![VideoX Compressor Pro](app/src/main/res/drawable-nodpi/about_image.webp)
 

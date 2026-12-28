@@ -24,6 +24,7 @@ public final class SelfTest extends Instrumentation {
     private interface Check { void run(File output) throws Exception; }
     private final StringBuilder report = new StringBuilder();
     private int passed, failed;
+    private MainActivity screen;
     private Context app;
 
     @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
@@ -34,8 +35,9 @@ public final class SelfTest extends Instrumentation {
         Bundle result = new Bundle();
         try {
             for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4"}) copy(name);
-            startActivitySync(new Intent().setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            screen = (MainActivity) startActivitySync(new Intent().setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             shots();
+            trimBarOnAudioPage();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
         result.putString("stream", "\n" + report + "\nSELFTEST passed=" + passed + " failed=" + failed + "\n");
@@ -53,6 +55,26 @@ public final class SelfTest extends Instrumentation {
     private void shot(String name) throws Exception {
         Bitmap b = getUiAutomation().takeScreenshot(); if (b == null) return;
         try (FileOutputStream out = new FileOutputStream(new File(app.getExternalFilesDir(null), "shot_" + name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
+    }
+
+    /** مثل المستخدم: يفتح صفحة الصوت، يحرك المقبضين، ويضغط الاستخراج. */
+    private void trimBarOnAudioPage() {
+        try {
+            runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), "صوت")); Thread.sleep(3500);
+            android.view.View root = screen.getWindow().getDecorView(); VideoTrimBar[] bar = new VideoTrimBar[1]; android.widget.Button[] go = new android.widget.Button[2];
+            runOnMainSync(() -> { find(root, bar, go); if (bar[0] != null) { bar[0].setStart(1f / 6); bar[0].setEnd(4f / 6); } });
+            is(bar[0] != null, "no trim bar"); is(go[0] != null && go[1] != null, "missing buttons"); is(go[1].isEnabled(), "player not ready");
+            runOnMainSync(() -> go[1].performClick()); Thread.sleep(700); shot("audio");
+            long before = ProcessingService.startedAt; runOnMainSync(() -> go[0].performClick());
+            long limit = System.currentTimeMillis() + 60_000; while (ProcessingService.startedAt == before || ProcessingService.running) { is(System.currentTimeMillis() < limit, "timeout"); Thread.sleep(50); }
+            Thread.sleep(400); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.contains("_VideoX_Audio_")); is(files != null && files.length == 1, "no audio file");
+            media(files[0], 3000, false, true); files[0].delete(); passed++; line("PASS audio page trim bar");
+        } catch (Throwable e) { failed++; line("FAIL audio page trim bar: " + e); }
+    }
+    private static void find(android.view.View view, VideoTrimBar[] bar, android.widget.Button[] go) {
+        if (view instanceof VideoTrimBar) bar[0] = (VideoTrimBar) view;
+        if (view instanceof android.widget.Button) { String text = ((android.widget.Button) view).getText().toString(); if (text.contains("استخرج الصوت")) go[0] = (android.widget.Button) view; if (text.contains("استماع")) go[1] = (android.widget.Button) view; }
+        if (view instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) view).getChildCount(); i++) find(((android.view.ViewGroup) view).getChildAt(i), bar, go);
     }
 
     private void all() throws Exception {
