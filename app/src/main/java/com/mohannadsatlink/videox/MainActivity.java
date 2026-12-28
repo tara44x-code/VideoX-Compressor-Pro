@@ -85,7 +85,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        root = new FrameLayout(this); root.setBackgroundColor(BG); setContentView(root);
+        root = new FrameLayout(this); root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); root.setBackgroundColor(BG); setContentView(root);
         // أندرويد 15 يرسم التطبيق تحت شريط الحالة وأزرار التنقل، فنترك لهما مساحة.
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;});
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},501);
@@ -300,7 +300,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout playerCard=card(); TextView playTime=label("00:00 / "+VideoInfo.time(info.durationMs),14,Color.WHITE,true);playTime.setGravity(Gravity.CENTER);playerCard.addView(playTime);
         SeekBar playback=new SeekBar(this);playback.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);playback.setMax((int)Math.max(1,Math.min(Integer.MAX_VALUE,info.durationMs)));playerCard.addView(playback,matchTop(6));
-        LinearLayout transport=row();Button rewind=secondary("−10 ث");Button playPause=action("▶ تشغيل",BLUE);Button forward=secondary("+10 ث");transport.addView(rewind,weight());transport.addView(playPause,weightMargin());transport.addView(forward,weightMargin());playerCard.addView(transport,matchTop(6));
+        LinearLayout transport=row();transport.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button rewind=secondary("−10 ث");Button playPause=action("▶ تشغيل",BLUE);Button forward=secondary("+10 ث");transport.addView(rewind,weight());transport.addView(playPause,weightMargin());transport.addView(forward,weightMargin());playerCard.addView(transport,matchTop(6));
         page.addView(playerCard,matchTop(8));
         LinearLayout file = card(); TextView n = label(info.name,17,Color.WHITE,true); n.setSingleLine(); file.addView(n); file.addView(label(info.details(),13,Color.rgb(150,171,205),false));file.addView(label(info.technicalDetails(),13,Color.rgb(94,205,137),true),matchTop(6));
         page.addView(file, matchTop(12));
@@ -328,7 +328,7 @@ public final class MainActivity extends Activity {
 
         CheckBox audio=new CheckBox(this); audio.setText("الاحتفاظ بالصوت الأصلي"); audio.setTextColor(Color.WHITE); audio.setChecked(true); audio.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE)); page.addView(audio,matchTop(12));
         final Runnable[] refresh={()->{}};
-        Spinner hdrMode=styledSpinner(VideoTranscoder.canKeepHdr()?new String[]{"HDR ← SDR: ألوان صحيحة على كل الأجهزة","الحفاظ على HDR بترميز H.265 10-bit"}:new String[]{"HDR ← SDR: ألوان صحيحة على كل الأجهزة"});
+        Spinner hdrMode=styledSpinner(VideoTranscoder.canKeepHdr()?new String[]{"تحويل إلى SDR بألوان صحيحة","الحفاظ على HDR بترميز H.265 10-bit"}:new String[]{"تحويل إلى SDR بألوان صحيحة"});
         if(info.hdr){page.addView(section("هذا الفيديو HDR"));page.addView(hdrMode);if(!VideoTranscoder.canKeepHdr())page.addView(label("هاتفك لا يعلن دعم ترميز HDR، لذلك يتوفر التحويل إلى SDR فقط.",12,Color.rgb(151,170,205),false),matchTop(6));}
         LinearLayout adv=column();adv.setVisibility(convertMode?View.VISIBLE:View.GONE);
         if(!trimMode){Button toggle=secondary(convertMode?"إعدادات الصيغة ▴":"إعدادات متقدمة ▾");toggle.setOnClickListener(v->{boolean open=adv.getVisibility()!=View.VISIBLE;adv.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText((convertMode?"إعدادات الصيغة ":"إعدادات متقدمة ")+(open?"▴":"▾"));});page.addView(toggle,matchTop(14));page.addView(adv,matchTop(10));}
@@ -352,11 +352,11 @@ public final class MainActivity extends Activity {
         TextView estimate=label("",16,Color.rgb(94,205,137),true);estimate.setGravity(Gravity.CENTER);if(!trimMode)page.addView(estimate,matchTop(14));
         refresh[0]=()->{
             int kbps=audio.isChecked()&&info.hasAudio?videoAudioBitrateValues[videoAudioBitrate.getSelectedItemPosition()]:0;
-            for(FrameMath.Level level:FrameMath.Level.values()){VideoJob job=videoJob(level,null,-1,0,-1,kbps,convertMode);levels.setResult(level,info.size>0?"≈ "+VideoInfo.bytes(job.expectedBytes):"",job.size+(info.size>0?"  •  توفير "+Math.max(0,100-job.expectedBytes*100/info.size)+"%":""));}
+            for(FrameMath.Level level:FrameMath.Level.values()){VideoJob job=videoJob(level,null,-1,0,-1,kbps,convertMode);levels.setResult(level,info.size>0?VideoInfo.ltr("≈ "+VideoInfo.bytes(job.expectedBytes)):"",VideoInfo.ltr(job.size)+(info.size>0?"  •  توفير "+VideoInfo.ltr(Math.max(0,Math.round(100-job.expectedBytes*100d/info.size))+"%"):""));}
             Double typed=parseTargetMb(targetMb);if(typed!=null&&(typed.isNaN()||typed<=0)){estimate.setText("اكتب حجماً صحيحاً");return;}
             int manual=bitrateValues[videoBitrate.getSelectedItemPosition()]*1000;levels.setActive(typed==null&&manual==0);
             VideoJob job=videoJob(levels.level(),typed,resolutionValues[resolution.getSelectedItemPosition()],manual,fpsValues[fps.getSelectedItemPosition()],kbps,convertMode);
-            estimate.setText("الناتج ≈ "+VideoInfo.bytes(job.expectedBytes)+"  •  "+job.size);
+            estimate.setText("الناتج  "+VideoInfo.ltr("≈ "+VideoInfo.bytes(job.expectedBytes))+"  •  "+VideoInfo.ltr(job.size));
         };
         levels.setListener(level->{targetMb.setText("");videoBitrate.setSelection(0);refresh[0].run();});
         android.widget.AdapterView.OnItemSelectedListener onChange=selected(position->refresh[0].run());resolution.setOnItemSelectedListener(onChange);videoBitrate.setOnItemSelectedListener(onChange);fps.setOnItemSelectedListener(onChange);videoAudioBitrate.setOnItemSelectedListener(onChange);audio.setOnCheckedChangeListener((v,on)->refresh[0].run());

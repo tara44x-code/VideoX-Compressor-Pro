@@ -12,7 +12,7 @@ final class FfmpegCommands {
     /** يوحّد ألوان أي مصدر إلى BT.709 مع كتابة بياناتها بالملف، ويحوّل HDR إلى SDR. */
     static String color(VideoInfoColor c) {
         String done = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
-        if (c.hdr) return "zscale=min=bt2020nc:pin=bt2020:rin=tv:tin=" + (c.pq ? "smpte2084" : "arib-std-b67") + ":t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," + done;
+        if (c.hdr) return "zscale=min=bt2020nc:pin=bt2020:rin=tv:tin=" + (c.pq ? "smpte2084" : "arib-std-b67") + ":t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:desat=0:peak=5,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," + done;
         if ("bt709".equals(c.matrix) && "tv".equals(c.range)) return done;
         return "scale=in_color_matrix=" + c.matrix + ":out_color_matrix=bt709:in_range=" + c.range + ":out_range=tv,format=yuv420p," + done;
     }

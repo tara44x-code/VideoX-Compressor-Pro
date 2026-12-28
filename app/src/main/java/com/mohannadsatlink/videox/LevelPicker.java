@@ -31,7 +31,7 @@ final class LevelPicker extends LinearLayout {
             LinearLayout text = new LinearLayout(context); text.setOrientation(VERTICAL);
             text.addView(text(titles[i], 17, Color.WHITE, true)); details[i] = text(descriptions[i], 13, Color.rgb(170, 188, 218), false); text.addView(details[i]);
             card.addView(text, new LayoutParams(0, -2, 1));
-            results[i] = text("", 15, COLORS[i], true); results[i].setGravity(Gravity.CENTER); card.addView(results[i], new LayoutParams(-2, -2));
+            results[i] = text("", 15, COLORS[i], true); results[i].setGravity(Gravity.CENTER); LayoutParams side = new LayoutParams(-2, -2); side.setMarginStart(dp(12)); card.addView(results[i], side);
             card.setClickable(true); card.setOnClickListener(v -> { select(value); if (listener != null) listener.onPicked(value); });
             LayoutParams params = new LayoutParams(-1, -2); params.topMargin = i == 0 ? 0 : dp(9);
             cards[i] = card; addView(card, params);

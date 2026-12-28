@@ -31,7 +31,7 @@ final class NeonText extends TextView {
     NeonText(Context context, String text, int size, boolean badge) {
         super(context);
         this.badge = badge;
-        setText(text); setTextSize(size); setSingleLine(true); setGravity(Gravity.CENTER);
+        setText(text); setTextSize(size); setMaxLines(1); setGravity(Gravity.CENTER);
         setTypeface(Typeface.create("sans-serif-black", badge ? Typeface.ITALIC : Typeface.NORMAL));
         setTextColor(badge ? Color.rgb(58, 26, 0) : Color.WHITE);
         if (badge) { setPadding(dp(10), dp(3), dp(12), dp(3)); setLetterSpacing(.08f); }
@@ -52,11 +52,12 @@ final class NeonText extends TextView {
             if (neon != null) { matrix.setTranslate(getWidth() * 1.5f * phase, 0); neon.setLocalMatrix(matrix); getPaint().setShader(neon); }
             super.onDraw(canvas); return;
         }
-        canvas.drawPath(clip, paint);
+        // TextView قد يزيح اللوحة أفقياً مع النص العربي، فنرسم الخلفية نسبةً لمكان الظهور.
+        canvas.save(); canvas.translate(getScrollX(), getScrollY()); canvas.drawPath(clip, paint); canvas.restore();
         super.onDraw(canvas);
         if (gleam != null && phase < .5f) {
             matrix.setTranslate(getWidth() * (phase * 2 * 1.6f - .5f), 0); gleam.setLocalMatrix(matrix); shine.setShader(gleam);
-            canvas.drawPath(clip, shine);
+            canvas.save(); canvas.translate(getScrollX(), getScrollY()); canvas.drawPath(clip, shine); canvas.restore();
         }
     }
 

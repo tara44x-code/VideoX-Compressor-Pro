@@ -80,6 +80,9 @@ final class VideoInfo {
 
     String technicalDetails(){String fps=frameRate>0?String.format(Locale.US,"%.1f FPS",frameRate):"FPS تلقائي";String kb=bitrateKbps>0?bitrateKbps+" kbps":"kbps تلقائي";return kb+"  •  "+fps+"  •  "+mime.replace("video/","").toUpperCase(Locale.US)+(hdr?"  •  HDR":"");}
 
+    /** يعزل الأرقام اللاتينية حتى لا ينعكس ترتيبها داخل جملة عربية. */
+    static String ltr(String text) { return "\u2066" + text + "\u2069"; }
+
     static String time(long ms) {
         long s = Math.max(0, ms / 1000);
         return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.US, "%02d:%02d", s / 60, s % 60);

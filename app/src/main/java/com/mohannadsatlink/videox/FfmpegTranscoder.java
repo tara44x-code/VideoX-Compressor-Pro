@@ -142,7 +142,6 @@ final class FfmpegTranscoder {
         boolean stopping = false;
         while (!done.await(300, TimeUnit.MILLISECONDS)) if (cancelled.get() && !stopping) { stopping = true; FFmpegKit.cancel(session.getSessionId()); }
         if (cancelled.get()) throw new InterruptedException("تم إلغاء العملية");
-        String full = session.getAllLogsAsString(); if (full != null) for (String l : full.substring(Math.max(0, full.length() - 900)).split("\n")) Log.i("VideoXff", l);
         if (!ReturnCode.isSuccess(session.getReturnCode())) { String reason = lastLine(session.getAllLogsAsString()); throw new IllegalStateException(error + (reason.isEmpty() ? "" : " — " + reason)); }
         listener.onProgress(100);
     }

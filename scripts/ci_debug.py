@@ -2,7 +2,7 @@ import base64,io,glob,os,re,subprocess,sys
 esc=lambda t:t.replace('%','%25').replace('\r','').replace('\n','%0A')
 log=re.sub(r'(?m)^\d\d-\d\d (\S+)\s+\d+\s+\d+ ',r'\1 ',open('ci-out/logcat.txt',errors='replace').read())
 log='\n'.join(l[:200] for l in log.split('\n') if not re.search(r'\tat |\bframe=|MPEG4Writer|libav|libsw|Metadata|handler|encoder  |--enable|brand|minor',l))
-k=log.find('PASS studio slow'); log=log[max(0,k):]
+k=log.find('PASS studio visual 3'); log=log[max(0,k):]
 rep=open('ci-out/selftest.txt',errors='replace').read()
 print('::notice title=Self test::'+esc(rep[-3900:]))
 for i in range(9): 

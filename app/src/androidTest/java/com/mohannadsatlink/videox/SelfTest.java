@@ -10,6 +10,8 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.opengl.EGL14;
+import android.opengl.GLES20;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -83,6 +85,7 @@ public final class SelfTest extends Instrumentation {
         is(info(input("hdr.mp4")).hdr, "hdr.mp4 not detected as HDR");
         job("HDR to SDR", video("hdr.mp4", "MP4_AVC").putExtra("ratio", .8f), ".mp4", f -> { media(f, 2000, true, true); is(!info(f).hdr, "still HDR"); colors(f); });
         toneMapFallback();
+        shaders();
         legacy();
         batch();
     }
@@ -95,6 +98,39 @@ public final class SelfTest extends Instrumentation {
             media(f, 2000, true, false); colors(f); passed++; line("PASS HDR software fallback");
         } catch (Throwable e) { failed++; line("FAIL HDR software fallback: " + e); }
         f.delete();
+    }
+
+    /** المحاكي لا يفك 10-bit، لذلك تُفحص معادلات كرت الشاشة وحدها: أبيض HDR المرجعي يجب أن يطلع أبيض فاتحاً محايداً. */
+    private void shaders() {
+        int[][] cases = {{CodecSurface.HLG_TO_SDR, 750}, {CodecSurface.PQ_TO_SDR, 581}};
+        android.opengl.EGLDisplay d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); int[] v = new int[2]; EGL14.eglInitialize(d, v, 0, v, 1);
+        android.opengl.EGLConfig[] c = new android.opengl.EGLConfig[1];
+        EGL14.eglChooseConfig(d, new int[]{EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_NONE}, 0, c, 0, 1, v, 0);
+        android.opengl.EGLContext x = EGL14.eglCreateContext(d, c[0], EGL14.EGL_NO_CONTEXT, new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE}, 0);
+        android.opengl.EGLSurface s = EGL14.eglCreatePbufferSurface(d, c[0], new int[]{EGL14.EGL_WIDTH, 4, EGL14.EGL_HEIGHT, 4, EGL14.EGL_NONE}, 0); EGL14.eglMakeCurrent(d, s, s, x);
+        String extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS); boolean yuv = extensions.contains("GL_EXT_YUV_target"); line("GL_EXT_YUV_target: " + yuv);
+        try {
+            for (int mode : new int[]{CodecSurface.HLG_TO_SDR, CodecSurface.PQ_TO_SDR, CodecSurface.KEEP_HDR}) { program(HdrShaders.fragment(mode, false)); if (yuv) program(HdrShaders.fragment(mode, true)); }
+            for (int[] test : cases) {
+                String source = HdrShaders.fragment(test[0], false).replace("return clamp(texture(sTexture,vTex).rgb,0.0,1.0);", "return vec3(" + test[1] / 1000f + ");");
+                int p = program(source); GLES20.glUseProgram(p); GLES20.glViewport(0, 0, 4, 4);
+                java.nio.FloatBuffer quad = java.nio.ByteBuffer.allocateDirect(32).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer(); quad.put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}).position(0);
+                int position = GLES20.glGetAttribLocation(p, "aPosition"); GLES20.glEnableVertexAttribArray(position); GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, quad); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+                java.nio.ByteBuffer pixel = java.nio.ByteBuffer.allocateDirect(64); GLES20.glReadPixels(0, 0, 4, 4, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel);
+                int r = pixel.get(0) & 255, g = pixel.get(1) & 255, b = pixel.get(2) & 255; line("   shader mode " + test[0] + " white=" + r + "," + g + "," + b);
+                is(r > 205 && r < 250 && Math.abs(r - g) < 6 && Math.abs(r - b) < 6, "HDR white is " + r + "," + g + "," + b);
+            }
+            passed++; line("PASS HDR shaders");
+        } catch (Throwable e) { failed++; line("FAIL HDR shaders: " + e.getMessage()); }
+        EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(d, s); EGL14.eglDestroyContext(d, x);
+    }
+    private int program(String fragment) throws Exception {
+        int p = GLES20.glCreateProgram(); int[] ok = new int[1];
+        for (int type : new int[]{GLES20.GL_VERTEX_SHADER, GLES20.GL_FRAGMENT_SHADER}) {
+            int shader = GLES20.glCreateShader(type); GLES20.glShaderSource(shader, type == GLES20.GL_VERTEX_SHADER ? HdrShaders.VERTEX : fragment); GLES20.glCompileShader(shader);
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0); is(ok[0] != 0, "compile: " + GLES20.glGetShaderInfoLog(shader)); GLES20.glAttachShader(p, shader);
+        }
+        GLES20.glLinkProgram(p); GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0); is(ok[0] != 0, "link: " + GLES20.glGetProgramInfoLog(p)); return p;
     }
 
     /** مسار هواتف 32-bit: بدون FFmpeg، يُستدعى مباشرة لأن المحاكي 64-bit. */
