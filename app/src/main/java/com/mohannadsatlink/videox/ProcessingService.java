@@ -139,7 +139,7 @@ public final class ProcessingService extends Service {
         ArrayList<Uri> inputs = new ArrayList<>(); for (String value : values) inputs.add(Uri.parse(value));
         if (!fade) try { new VideoMerger(this, cancelled).merge(inputs, output, this::progress); return; }
         catch (InterruptedException stopped) { throw stopped; }
-        catch (Exception mismatch) { if (cancelled.get()) throw mismatch; /* المقاطع مختلفة: نوحّدها بالمسار التالي */ }
+        catch (Exception mismatch) { if (cancelled.get()) throw mismatch; Log.w("VideoX", "quick merge not possible: " + mismatch.getMessage()); /* المقاطع مختلفة: نوحّدها بالمسار التالي */ }
         new FfmpegTranscoder(this, cancelled).merge(inputs, output, output.getParentFile(), fade, this::progress);
     }
 

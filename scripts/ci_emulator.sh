@@ -15,23 +15,7 @@ P
 adb shell am start -W -n $app/com.mohannadsatlink.videox.MainActivity; sleep 5; shot home1; sleep 1; shot home2
 adb shell input swipe 500 1500 500 200 300; sleep 2; tap "الإعدادات ومعلومات"; sleep 3; shot settings1; adb shell input swipe 500 1500 500 200 300; sleep 2; shot settings2
 timeout 1500 adb shell am instrument -w $app.test/com.mohannadsatlink.videox.SelfTest | tee ci-out/selftest.txt
-adb logcat -d -s VideoX:V SelfTest:V AndroidRuntime:E ffmpeg-kit:E > ci-out/logcat.txt
-# النتائج تظهر كملاحظات في صفحة التشغيل نفسها
-note() { python3 - "$1" "$2" "$3" <<'P'
-import sys
-text = open(sys.argv[3], encoding='utf-8', errors='replace').read().strip()[-60000:] or 'empty'
-print(f'::{sys.argv[1]} title={sys.argv[2]}::' + text.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
-P
-}
-python3 -m pip -q install pillow >/dev/null 2>&1
-for n in home1 home2 settings1 settings2; do python3 - $n <<'P'
-import sys,base64,io
-from PIL import Image
-i=Image.open(f'ci-out/{sys.argv[1]}.png').convert('RGB'); i.thumbnail((420,1000)); b=io.BytesIO(); i.save(b,'WEBP',quality=60)
-open(f'ci-out/{sys.argv[1]}.b64','w').write(base64.b64encode(b.getvalue()).decode())
-P
-note notice "shot $n" ci-out/$n.b64; done
-note notice "Self test" ci-out/selftest.txt
-if ! grep -q "SELFTEST passed=.* failed=0" ci-out/selftest.txt; then
-  grep -vE "SelfTest" ci-out/logcat.txt | tail -n 220 | cut -c1-240 > ci-out/errors.txt; note error "Logcat" ci-out/errors.txt; exit 1
-fi
+for n in home land hdr; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
+adb logcat -d -s VideoX:V VideoXff:V VideoMerger:V MPEG4Writer:V MediaMuxer:V SelfTest:V AndroidRuntime:E ffmpeg-kit:E > ci-out/logcat.txt
+python3 scripts/ci_debug.py
+grep -q "SELFTEST passed=.* failed=0" ci-out/selftest.txt

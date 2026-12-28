@@ -1,8 +1,11 @@
 package com.mohannadsatlink.videox;
 
 import android.content.Context;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Process;
+import android.util.Log;
 
 import com.arthenica.ffmpegkit.FFmpegKit;
 import com.arthenica.ffmpegkit.FFmpegKitConfig;
@@ -92,9 +95,23 @@ final class FfmpegTranscoder {
     /** يجرب مشفّر الهاتف أولاً، وإذا رفض ينتقل للمشفّرات المدمجة ويبقى عليها لبقية المقاطع. */
     private void encode(Command command, File output, long durationMs, Listener listener, String error) throws Exception {
         while (true) {
-            try { run(command.build(FfmpegCommands.VIDEO_ENCODERS[encoderIndex]), durationMs, listener, error); return; }
+            try {
+                run(command.build(FfmpegCommands.VIDEO_ENCODERS[encoderIndex]), durationMs, listener, error);
+                // بعض المشفّرات ترجع «نجاح» مع ملف بلا صورة، فلا نثق برمز النجاح وحده.
+                if (!hasVideo(output)) throw new IllegalStateException(error + " — المشفّر لم ينتج صورة");
+                return;
+            }
             catch (IllegalStateException failed) { output.delete(); if (encoderIndex >= FfmpegCommands.VIDEO_ENCODERS.length - 1) throw failed; encoderIndex++; }
         }
+    }
+
+    private static boolean hasVideo(File file) {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(file.getAbsolutePath());
+            for (int i = 0; i < extractor.getTrackCount(); i++) { String mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME); if (mime != null && mime.startsWith("video/")) return true; }
+            return false;
+        } catch (Exception e) { return false; } finally { extractor.release(); }
     }
 
     private String path(Uri input) { return "file".equals(input.getScheme()) ? input.getPath() : FFmpegKitConfig.getSafParameterForRead(context, input); }
@@ -108,6 +125,7 @@ final class FfmpegTranscoder {
         boolean stopping = false;
         while (!done.await(300, TimeUnit.MILLISECONDS)) if (cancelled.get() && !stopping) { stopping = true; FFmpegKit.cancel(session.getSessionId()); }
         if (cancelled.get()) throw new InterruptedException("تم إلغاء العملية");
+        String full = session.getAllLogsAsString(); if (full != null) for (String l : full.substring(Math.max(0, full.length() - 2500)).split("\n")) Log.i("VideoXff", l);
         if (!ReturnCode.isSuccess(session.getReturnCode())) { String reason = lastLine(session.getAllLogsAsString()); throw new IllegalStateException(error + (reason.isEmpty() ? "" : " — " + reason)); }
         listener.onProgress(100);
     }

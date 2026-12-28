@@ -33,10 +33,24 @@ public final class SelfTest extends Instrumentation {
         try {
             for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4"}) copy(name);
             startActivitySync(new Intent().setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            shots();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
         result.putString("stream", "\n" + report + "\nSELFTEST passed=" + passed + " failed=" + failed + "\n");
         finish(failed == 0 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+    }
+
+    /** صور للشاشات حتى تُراجع الواجهة بالعين. */
+    private void shots() throws Exception {
+        Thread.sleep(2500); shot("home");
+        for (String name : new String[]{"land.mp4", "hdr.mp4"}) {
+            app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri(name))).setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Thread.sleep(4000); getUiAutomation().executeShellCommand("input swipe 500 1700 500 500 300").close(); Thread.sleep(1500); shot(name.replace(".mp4", ""));
+        }
+    }
+    private void shot(String name) throws Exception {
+        Bitmap b = getUiAutomation().takeScreenshot(); if (b == null) return;
+        try (FileOutputStream out = new FileOutputStream(new File(app.getExternalFilesDir(null), "shot_" + name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
     private void all() throws Exception {
