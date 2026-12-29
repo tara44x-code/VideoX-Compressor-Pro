@@ -51,6 +51,12 @@ final class FfmpegTranscoder {
         run(FfmpegCommands.audio(path(input), output.getAbsolutePath(), format, kbps, sampleRate, startMs, endMs, gain, title, artist, cover == null ? null : cover.getAbsolutePath()), endMs - startMs, listener, "فشل تحويل الصوت");
     }
 
+    void cutAudio(Uri input, File output, String format, int kbps, long totalMs, long startMs, long endMs, boolean remove, float gain, long fadeIn, long fadeOut, String title, String artist, File cover, Listener listener) throws Exception {
+        run(FfmpegCommands.cutAudio(path(input), output.getAbsolutePath(), format, kbps, totalMs, startMs, endMs, remove, gain, fadeIn, fadeOut, title, artist, cover == null ? null : cover.getAbsolutePath()), remove ? totalMs - (endMs - startMs) : endMs - startMs, listener, "فشل قص الصوت");
+    }
+
+    void decodePcm(Uri input, File output, int rate, long durationMs) throws Exception { run(FfmpegCommands.pcm(path(input), output.getAbsolutePath(), rate), durationMs, p -> {}, "فشل قراءة الصوت"); }
+
     void trimCopy(Uri input, File output, long startMs, long endMs, boolean audio, Listener listener) throws Exception {
         run(FfmpegCommands.trimCopy(path(input), output.getAbsolutePath(), startMs, endMs, audio), endMs - startMs, listener, "فشل القص الفوري");
         if (!hasVideo(output)) throw new IllegalStateException("القص الفوري لم ينتج صورة");

@@ -1,4 +1,4 @@
-# VideoX Compressor Pro 5.4
+# VideoX Compressor Pro 5.5
 
 ![VideoX Compressor Pro](app/src/main/res/drawable-nodpi/about_image.webp)
 
@@ -19,6 +19,7 @@
 | القص | فوري بلا إعادة ضغط، أو دقيق |
 | التحويل | MP4 (H.264 وH.265) و3GP وWebM وMKV وMOV وAVI |
 | استخراج الصوت | MP3 وWAV وAAC وM4A وOGG معاً، مع الاسم والفنان والغلاف |
+| MP3 Cutter | قص الأغاني على موجة الصوت، وحذف جزء من الوسط، وتلاشٍ، ونغمات رنين |
 | الدمج | مقاطع مختلفة الدقة والاتجاه، مع انتقال تلاشي اختياري |
 | الدفعة | ضغط عدة فيديوهات بالتتابع |
 | HDR | تحويل HLG وPQ إلى ألوان SDR صحيحة، أو الإبقاء على HDR على الأجهزة الداعمة |
@@ -65,6 +66,7 @@
 - `FrameMath`: حسابات الأبعاد والفريمات ومعدل البت.
 - `HdrShaders`: تحويل ألوان HDR على كرت الشاشة.
 - `Screens`: شاشات الفيديوهات وملفاتي والصور والتقسيم وGIF.
+- `AudioCutter` و`WaveformView`: قاطع MP3 وموجة الصوت.
 - `CompareView`: مقارنة الأصل والناتج.
 - `ImageCompressor`: ضغط الصور.
 - `Updater`: التحديث من GitHub.

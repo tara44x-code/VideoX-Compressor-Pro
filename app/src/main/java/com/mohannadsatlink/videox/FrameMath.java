@@ -37,6 +37,27 @@ final class FrameMath {
         return result;
     }
 
+    /** دقائق:ثوانٍ.عُشر، ومع الساعات عند الحاجة. */
+    static String clock(long ms) {
+        long tenths = Math.max(0, ms + 50) / 100, s = tenths / 10;
+        return s >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d.%d", s / 3600, s / 60 % 60, s % 60, tenths % 10) : String.format(java.util.Locale.US, "%02d:%02d.%d", s / 60, s % 60, tenths % 10);
+    }
+
+    /** يقبل 83.5 و1:23.5 و0:01:23. يرجع ‎-1 إذا النص غير صحيح. */
+    static long parseClock(String text) {
+        try {
+            String[] parts = latinDigits(text).split(":"); if (parts.length > 3) return -1; double seconds = 0;
+            for (int i = 0; i < parts.length; i++) { double v = Double.parseDouble(parts[i]); if (v < 0 || i > 0 && v >= 60) return -1; seconds = seconds * 60 + v; }
+            return Math.round(seconds * 1000);
+        } catch (NumberFormatException e) { return -1; }
+    }
+
+    /** مستوى الصوت من 0 إلى 1 عند لحظة معينة مع الدخول والخروج التدريجي. */
+    static float fade(long atMs, long lengthMs, long fadeInMs, long fadeOutMs) {
+        float in = fadeInMs > 0 ? atMs / (float) fadeInMs : 1f, out = fadeOutMs > 0 ? (lengthMs - atMs) / (float) fadeOutMs : 1f;
+        return Math.max(0f, Math.min(1f, Math.min(in, out)));
+    }
+
     /** عدد المقاطع عند التقسيم. باقٍ أقل من نصف ثانية ينضم للمقطع الأخير بدل ملف شبه فارغ. */
     static int parts(long totalMs, long partMs) { return (int) Math.max(1, (totalMs + partMs - 500) / partMs); }
 

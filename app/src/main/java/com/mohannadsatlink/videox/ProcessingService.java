@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.media.MediaMetadataRetriever;
@@ -136,13 +137,16 @@ public final class ProcessingService extends Service {
 
     private void convertAudio(Uri source, Intent intent, long start, long end) throws Exception {
         String[] formats = intent.getStringArrayExtra("audioFormats"), outputs = intent.getStringArrayExtra("outputs"); int kbps = intent.getIntExtra("audioBitrate", 128), rate = intent.getIntExtra("audioSampleRate", 0); float gain = intent.getFloatExtra("gain", 1f);
-        if (!new VideoInfo(this, source).hasAudio) throw new IllegalArgumentException("هذا الفيديو لا يحتوي على صوت");
+        if (!new VideoInfo(this, source).hasAudio) throw new IllegalArgumentException("هذا الملف لا يحتوي على صوت");
         File cover = cover(source, intent.getStringExtra("cover"), start);
         try {
             each(outputs.length, i -> {
                 File output = new File(outputs[i]); String format = formats[i]; VideoTranscoder.Listener part = p -> progress((i * 100 + p) / outputs.length);
                 try {
-                    if (FfmpegTranscoder.available()) new FfmpegTranscoder(this, cancelled).convertAudio(source, output, format, kbps, rate, start, end, gain, intent.getStringExtra("title"), intent.getStringExtra("artist"), cover, part::onProgress);
+                    boolean cut = intent.hasExtra("total"), remove = intent.getBooleanExtra("remove", false); long fadeIn = intent.getLongExtra("fadeIn", 0), fadeOut = intent.getLongExtra("fadeOut", 0);
+                    if (cut && (remove || fadeIn > 0 || fadeOut > 0)) FfmpegTranscoder.requireAvailable();
+                    if (cut && FfmpegTranscoder.available()) new FfmpegTranscoder(this, cancelled).cutAudio(source, output, format, kbps, intent.getLongExtra("total", end), start, end, remove, gain, fadeIn, fadeOut, intent.getStringExtra("title"), intent.getStringExtra("artist"), cover, part::onProgress);
+                    else if (FfmpegTranscoder.available()) new FfmpegTranscoder(this, cancelled).convertAudio(source, output, format, kbps, rate, start, end, gain, intent.getStringExtra("title"), intent.getStringExtra("artist"), cover, part::onProgress);
                     else if ("MP3".equals(format)) new Mp3Transcoder(this, cancelled).convert(source, output, kbps, rate, start, end, gain, part::onProgress);
                     else if ("WAV".equals(format)) new WavTranscoder(this, cancelled).convert(source, output, rate, start, end, gain, part::onProgress);
                     else FfmpegTranscoder.requireAvailable();
@@ -158,7 +162,9 @@ public final class ProcessingService extends Service {
         File file = new File(Storage.outputDir(this), ".videox_cover_" + System.currentTimeMillis() + ".jpg");
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
-            Bitmap image; if ("frame".equals(choice)) { retriever.setDataSource(this, video); image = retriever.getFrameAtTime(atMs * 1000); } else image = ImageCompressor.load(this, Uri.parse(choice), 1400);
+            Bitmap image; if ("frame".equals(choice)) { retriever.setDataSource(this, video); image = retriever.getFrameAtTime(atMs * 1000); }
+            else if ("embedded".equals(choice)) { retriever.setDataSource(this, video); byte[] data = retriever.getEmbeddedPicture(); image = data == null ? null : BitmapFactory.decodeByteArray(data, 0, data.length); }
+            else image = ImageCompressor.load(this, Uri.parse(choice), 1400);
             if (image == null) return null;
             ImageCompressor.cover(image, file); return file;
         } catch (Exception e) { Log.w("VideoX", "cover failed", e); file.delete(); return null; }

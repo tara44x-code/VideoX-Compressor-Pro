@@ -64,18 +64,52 @@ final class FfmpegCommands {
     }
 
     static List<String> audio(String source, String output, String format, int kbps, int sampleRate, long startMs, long endMs, float gain, String title, String artist, String cover) {
-        boolean picture = cover != null && ("MP3".equals(format) || "M4A".equals(format));
         List<String> a = list("-y", "-ss", seconds(startMs));
         if (endMs > startMs) add(a, "-t", seconds(endMs - startMs));
         add(a, "-i", source);
-        if (picture) add(a, "-i", cover);
-        add(a, "-map", "0:a:0");
+        if (gain != 1f) return finishAudio(a, "0:a:0", String.join(",", volume(gain)), output, format, kbps, sampleRate, title, artist, cover);
+        return finishAudio(a, "0:a:0", "", output, format, kbps, sampleRate, title, artist, cover);
+    }
+
+    /** قاطع الصوت: يحتفظ بالجزء المحدد، أو يحذفه ويوصل ما قبله بما بعده. */
+    static List<String> cutAudio(String source, String output, String format, int kbps, long totalMs, long startMs, long endMs, boolean remove, float gain, long fadeInMs, long fadeOutMs, String title, String artist, String cover) {
+        boolean fromStart = startMs <= 50, toEnd = endMs >= totalMs - 50;
+        if (remove && fromStart) { remove = false; startMs = endMs; endMs = totalMs; toEnd = true; }
+        else if (remove && toEnd) { remove = false; endMs = startMs; startMs = 0; toEnd = false; }
+        long length = remove ? totalMs - (endMs - startMs) : endMs - startMs; List<String> filters = volume(gain), a = list("-y");
+        fadeInMs = Math.min(fadeInMs, length); fadeOutMs = Math.min(fadeOutMs, length);
+        if (fadeInMs > 0) filters.add("afade=t=in:st=0:d=" + seconds(fadeInMs));
+        if (fadeOutMs > 0) filters.add("afade=t=out:st=" + seconds(length - fadeOutMs) + ":d=" + seconds(fadeOutMs));
+        String chain = String.join(",", filters);
+        if (!remove) {
+            if (startMs > 0) add(a, "-ss", seconds(startMs));
+            if (!toEnd) add(a, "-t", seconds(endMs - startMs));
+            add(a, "-i", source); return finishAudio(a, "0:a:0", chain, output, format, kbps, 0, title, artist, cover);
+        }
+        add(a, "-i", source); if (picture(format, cover)) add(a, "-i", cover);
+        add(a, "-filter_complex", "[0:a:0]asplit=2[x][y];[x]atrim=end=" + seconds(startMs) + ",asetpts=PTS-STARTPTS[p];[y]atrim=start=" + seconds(endMs) + ",asetpts=PTS-STARTPTS[q];[p][q]concat=n=2:v=0:a=1" + (chain.isEmpty() ? "" : "," + chain) + "[cut]");
+        return finishAudio(a, "[cut]", null, output, format, kbps, 0, title, artist, cover);
+    }
+
+    static List<String> pcm(String source, String output, int rate) { return list("-y", "-i", source, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", String.valueOf(rate), "-c:a", "pcm_s16le", "-flush_packets", "1", "-f", "s16le", output); }
+
+    private static boolean picture(String format, String cover) { return cover != null && ("MP3".equals(format) || "M4A".equals(format)); }
+    private static List<String> volume(float gain) {
+        List<String> filters = new ArrayList<>(); if (Math.abs(gain - 1f) <= .001f) return filters;
+        filters.add(String.format(Locale.US, "volume=%.2f", gain)); if (gain > 1f) filters.add("alimiter=limit=0.97:level=0"); return filters;
+    }
+
+    /** chain=null: المدخلات والفلاتر أضيفت مسبقاً. */
+    private static List<String> finishAudio(List<String> a, String stream, String chain, String output, String format, int kbps, int sampleRate, String title, String artist, String cover) {
+        boolean picture = picture(format, cover);
+        if (picture && chain != null) add(a, "-i", cover);
+        add(a, "-map", stream);
         if (picture) add(a, "-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)");
         else a.add("-vn");
         add(a, "-sn", "-dn", "-ac", "2", "-map_metadata", "-1");
         if (title != null && !title.isEmpty()) add(a, "-metadata", "title=" + title);
         if (artist != null && !artist.isEmpty()) add(a, "-metadata", "artist=" + artist);
-        if (Math.abs(gain - 1f) > .001f) add(a, "-af", String.format(Locale.US, gain > 1f ? "volume=%.2f,alimiter=limit=0.97:level=0" : "volume=%.2f", gain));
+        if (chain != null && !chain.isEmpty()) add(a, "-af", chain);
         if (sampleRate > 0) add(a, "-ar", String.valueOf(sampleRate));
         switch (format) {
             case "MP3": add(a, "-c:a", "libmp3lame", "-b:a", kbps + "k", "-id3v2_version", "3", "-f", "mp3"); break;

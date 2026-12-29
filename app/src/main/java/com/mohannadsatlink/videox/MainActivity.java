@@ -82,11 +82,11 @@ public final class MainActivity extends Activity {
     private boolean processing;
     private boolean receiverRegistered;
     private TextureView editorPreview;
-    private MediaPlayer editorPlayer;
+    MediaPlayer editorPlayer;
     private Surface editorSurface;
-    private boolean editorPlayerReady;
-    private Runnable playerTicker;
-    private volatile int editorGeneration;
+    boolean editorPlayerReady;
+    Runnable playerTicker;
+    volatile int editorGeneration;
     private final BroadcastReceiver statusReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String state=intent.getStringExtra("state");int p=intent.getIntExtra("progress",0);if("running".equals(state))updateProgress(p);else consumeFinishedJob();}};
 
     @Override protected void onCreate(Bundle state) {
@@ -100,15 +100,18 @@ public final class MainActivity extends Activity {
         Uri incoming = incomingUri(getIntent());
         if(!ProcessingService.running)Storage.deleteLeftovers(this);
         if(ProcessingService.running)showRunningJob();
-        else if (incoming != null) loadVideo(incoming, "ضغط"); else { showHome(); Updater.checkDaily(this); }
+        else if (incoming != null) loadVideo(incoming, incomingMode(incoming)); else { showHome(); Updater.checkDaily(this); }
     }
 
     @Override protected void onStart(){super.onStart();IntentFilter f=new IntentFilter(ProcessingService.ACTION_STATUS);if(Build.VERSION.SDK_INT>=33)registerReceiver(statusReceiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(statusReceiver,f);receiverRegistered=true;consumeFinishedJob();}
     @Override protected void onStop(){if(isEditorPlaying())editorPlayer.pause();if(receiverRegistered){unregisterReceiver(statusReceiver);receiverRegistered=false;}super.onStop();}
 
     @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent); Uri incoming = incomingUri(intent); if(incoming!=null&&ProcessingService.running){toast("توجد عملية شغالة، انتظرها أو ألغِها أولاً");return;} if (incoming != null) loadVideo(incoming, "ضغط");
+        super.onNewIntent(intent); Uri incoming = incomingUri(intent); if(incoming!=null&&ProcessingService.running){toast("توجد عملية شغالة، انتظرها أو ألغِها أولاً");return;} if (incoming != null) loadVideo(incoming, incomingMode(incoming));
     }
+
+    /** ملف صوت مُشارك مع التطبيق يفتح في القاطع مباشرة. */
+    private String incomingMode(Uri uri) { String type = null; try { type = getContentResolver().getType(uri); } catch (Exception ignored) {} if (type == null) type = Storage.mime(uri.getLastPathSegment()); return type.startsWith("audio/") || type.equals("application/ogg") ? "قص صوت" : "ضغط"; }
 
     private Uri incomingUri(Intent i) {
         if (Intent.ACTION_SEND.equals(i.getAction())) return i.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -140,7 +143,7 @@ public final class MainActivity extends Activity {
         page.addView(space(14));
 
         toolRow(page, tool("◫", "ضغط الفيديو", "عالي • متوسط • خفيف", v -> pick(false,"ضغط")), tool("▧", "ضغط الصور", "صورة أو عدة صور", v -> pick(true,"صور")));
-        page.addView(tool("♫", "استخراج الصوت MP3", "عدة صيغ بضغطة وحدة • اسم وغلاف", v -> pick(false,"صوت")), match()); page.addView(space(12));
+        toolRow(page, tool("♫", "استخراج MP3", "صوت الفيديو بعدة صيغ", v -> pick(false,"صوت")), tool("♪✂", "MP3 Cutter", "قص الأغاني ونغمات الرنين", v -> pick(false,"قص صوت")));
         toolRow(page, tool("✂", "قص الفيديو", "فوري أو دقيق", v -> pick(false,"قص")), tool("▣", "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v -> pick(true,"دمج")));
         toolRow(page, tool("⫼", "تقسيم الفيديو", "مقاطع للواتساب والستوري", v -> pick(false,"تقسيم")), tool("GIF", "تحويل إلى GIF", "صورة متحركة", v -> pick(false,"GIF")));
         toolRow(page, tool("↻", "تحويل الصيغة", "MP4 • MKV • WebM", v -> pick(false,"تحويل")), tool("≡", "ضغط دفعة", "عدة فيديوهات بالتتابع", v -> pick(true,"دفعة")));
@@ -165,6 +168,7 @@ public final class MainActivity extends Activity {
         pendingMode = mode;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("صور".equals(mode) ? "image/*" : "video/*").addCategory(Intent.CATEGORY_OPENABLE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if ("قص صوت".equals(mode)) i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "video/*"});
         if (many) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(i, many ? PICK_MANY : PICK_ONE);
     }
@@ -211,6 +215,7 @@ public final class MainActivity extends Activity {
                     pendingMode = requestedMode;
                     if ("صوت".equals(requestedMode)) showAudioPageSafely();
                     else if ("تحرير".equals(requestedMode)) showStudioEditPageSafely();
+                    else if ("قص صوت".equals(requestedMode)) new AudioCutter(MainActivity.this).show();
                     else if ("تقسيم".equals(requestedMode)) { homeScreen=false; screens.split(); }
                     else if ("GIF".equals(requestedMode)) { homeScreen=false; screens.gif(); }
                     else showEditorSafely();
@@ -218,7 +223,7 @@ public final class MainActivity extends Activity {
             } catch (Throwable e) {
                 ui.post(() -> {
                     if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
-                    toast("تعذر قراءة الفيديو: " + clean(e));
+                    toast("تعذر قراءة الملف: " + clean(e));
                     showHome();
                 });
             }
@@ -512,7 +517,7 @@ public final class MainActivity extends Activity {
                     .putExtra("title",title.getText().toString().trim()).putExtra("artist",artist.getText().toString().trim()).putExtra("cover",cover.getSelectedItemPosition()==0?"frame":cover.getSelectedItemPosition()==1&&coverUri!=null?coverUri.toString():"").putExtra("expected",bytes[0]),"جاري استخراج الصوت…");
         });p.addView(go,matchTop(16));setPage(p);trim.open();
     }
-    private EditText textField(String hint){EditText f=new EditText(this);f.setHint(hint);f.setHintTextColor(Color.GRAY);f.setTextColor(Color.WHITE);f.setTextSize(16);f.setMaxLines(1);f.setInputType(android.text.InputType.TYPE_CLASS_TEXT);f.setBackground(round(CARD,14,Color.rgb(48,72,110)));f.setPadding(dp(14),dp(12),dp(14),dp(12));return f;}
+    EditText textField(String hint){EditText f=new EditText(this);f.setHint(hint);f.setHintTextColor(Color.GRAY);f.setTextColor(Color.WHITE);f.setTextSize(16);f.setMaxLines(1);f.setInputType(android.text.InputType.TYPE_CLASS_TEXT);f.setBackground(round(CARD,14,Color.rgb(48,72,110)));f.setPadding(dp(14),dp(12),dp(14),dp(12));return f;}
 
     String baseName(){return info.name.replaceAll("(?i)\\.[a-z0-9]{2,5}$","").replaceAll("[^a-zA-Z0-9._\u0600-\u06ff-]+","_");}
 
@@ -552,7 +557,7 @@ public final class MainActivity extends Activity {
     private void showFailure(String message){
         processing=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);toast(message==null?"فشلت المعالجة":message);
         if(info==null||selectedUri==null||"دفعة".equals(pendingMode)||"دمج".equals(pendingMode)||"صور".equals(pendingMode))showHome();
-        else if("تقسيم".equals(pendingMode))screens.split();else if("GIF".equals(pendingMode))screens.gif();
+        else if("تقسيم".equals(pendingMode))screens.split();else if("GIF".equals(pendingMode))screens.gif();else if("قص صوت".equals(pendingMode))new AudioCutter(this).show();
         else if("صوت".equals(pendingMode))showAudioPageSafely();else if("تحرير".equals(pendingMode))showStudioEditPageSafely();else showEditorSafely();
     }
     /** نتيجة وصلت والواجهة مغلقة. */
@@ -578,7 +583,9 @@ public final class MainActivity extends Activity {
     void open(File f){try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(fileUri(f),videoMime(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){toast("لا يوجد مشغل مناسب");}}
 
     void share(File f){Intent i=new Intent(Intent.ACTION_SEND).setType(videoMime(f)).putExtra(Intent.EXTRA_STREAM,fileUri(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"مشاركة"));}
-    void export(File f){if(Build.VERSION.SDK_INT<29){pendingExport=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(videoMime(f)).putExtra(Intent.EXTRA_TITLE,f.getName()).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAVE_OLD);return;}worker.execute(()->{try{ContentValues v=new ContentValues();v.put(MediaStore.Video.Media.DISPLAY_NAME,f.getName());v.put(MediaStore.Video.Media.MIME_TYPE,videoMime(f));boolean sound=videoMime(f).startsWith("audio/"),picture=videoMime(f).startsWith("image/");String folder=(sound?"Music":picture?"Pictures":"Movies")+"/VideoX Compressor";v.put(MediaStore.Video.Media.RELATIVE_PATH,folder);v.put(MediaStore.Video.Media.IS_PENDING,1);Uri u=getContentResolver().insert(sound?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:picture?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);if(u==null)throw new Exception("تعذر إنشاء الملف");try{copyBytes(f,u);}catch(Exception failed){getContentResolver().delete(u,null,null);throw failed;}v.clear();v.put(MediaStore.Video.Media.IS_PENDING,0);getContentResolver().update(u,v,null,null);ui.post(()->toast("تم الحفظ في مجلد "+folder));}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});}
+    void export(File f){export(f,false);}
+    void ringtone(File f){if(Build.VERSION.SDK_INT<29){toast("احفظ الملف، ثم اختره من إعدادات النغمات في هاتفك");return;}export(f,true);}
+    private void export(File f,boolean ring){if(Build.VERSION.SDK_INT<29){pendingExport=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(videoMime(f)).putExtra(Intent.EXTRA_TITLE,f.getName()).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAVE_OLD);return;}worker.execute(()->{try{ContentValues v=new ContentValues();v.put(MediaStore.Video.Media.DISPLAY_NAME,f.getName());v.put(MediaStore.Video.Media.MIME_TYPE,videoMime(f));boolean sound=videoMime(f).startsWith("audio/"),picture=videoMime(f).startsWith("image/");String folder=(ring?"Ringtones":sound?"Music":picture?"Pictures":"Movies")+"/VideoX Compressor";v.put(MediaStore.Video.Media.RELATIVE_PATH,folder);v.put(MediaStore.Video.Media.IS_PENDING,1);if(ring)v.put(MediaStore.Audio.Media.IS_RINGTONE,1);Uri u=getContentResolver().insert(sound?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:picture?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);if(u==null)throw new Exception("تعذر إنشاء الملف");try{copyBytes(f,u);}catch(Exception failed){getContentResolver().delete(u,null,null);throw failed;}v.clear();v.put(MediaStore.Video.Media.IS_PENDING,0);getContentResolver().update(u,v,null,null);ui.post(()->{if(ring&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("النغمة جاهزة").setMessage("أضيفت إلى نغمات هاتفك. اخترها من إعدادات الصوت.").setPositiveButton("إعدادات الصوت",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){toast("افتح إعدادات الصوت في هاتفك");}}).setNegativeButton("إغلاق",null).show();else toast("تم الحفظ في مجلد "+folder);});}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});}
     private void copyToUri(File f,Uri u){worker.execute(()->{try{copyBytes(f,u);ui.post(()->toast("تم حفظ الملف"));}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});}
     private void copyBytes(File f,Uri u)throws Exception{try(OutputStream o=getContentResolver().openOutputStream(u);FileInputStream in=new FileInputStream(f)){if(o==null)throw new Exception("تعذر فتح مكان الحفظ");byte[]b=new byte[1024*1024];int n;while((n=in.read(b))>0)o.write(b,0,n);}}
 
@@ -596,15 +603,15 @@ public final class MainActivity extends Activity {
     /** صفحة تدير تمريرها بنفسها، مثل قائمة طويلة. */
     void setRawPage(View v){stopPlayerTicker();root.removeAllViews();root.addView(v,new FrameLayout.LayoutParams(-1,-1));}
     void setPage(LinearLayout p){stopPlayerTicker();root.removeAllViews();ScrollView s=new ScrollView(this);s.setFillViewport(true);s.addView(p,new ScrollView.LayoutParams(-1,-2));root.addView(s,new FrameLayout.LayoutParams(-1,-1));}
-    private int editorPosition(){try{return editorPlayerReady&&editorPlayer!=null?editorPlayer.getCurrentPosition():0;}catch(Exception ignored){return 0;}}
-    private boolean isEditorPlaying(){try{return editorPlayerReady&&editorPlayer!=null&&editorPlayer.isPlaying();}catch(Exception ignored){return false;}}
-    private void seekEditor(long ms){try{if(editorPlayerReady&&editorPlayer!=null)editorPlayer.seekTo((int)Math.max(0,Math.min(Integer.MAX_VALUE,ms)),MediaPlayer.SEEK_CLOSEST);}catch(Exception ignored){}}
+    int editorPosition(){try{return editorPlayerReady&&editorPlayer!=null?editorPlayer.getCurrentPosition():0;}catch(Exception ignored){return 0;}}
+    boolean isEditorPlaying(){try{return editorPlayerReady&&editorPlayer!=null&&editorPlayer.isPlaying();}catch(Exception ignored){return false;}}
+    void seekEditor(long ms){try{if(editorPlayerReady&&editorPlayer!=null)editorPlayer.seekTo((int)Math.max(0,Math.min(Integer.MAX_VALUE,ms)),MediaPlayer.SEEK_CLOSEST);}catch(Exception ignored){}}
     private void fitPreview(TextureView view,int videoWidth,int videoHeight){if(videoWidth<=0||videoHeight<=0||view.getWidth()<=0||view.getHeight()<=0)return;float scale=Math.min((float)view.getWidth()/videoWidth,(float)view.getHeight()/videoHeight);android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setScale(videoWidth*scale/view.getWidth(),videoHeight*scale/view.getHeight(),view.getWidth()/2f,view.getHeight()/2f);view.setTransform(matrix);}
     private void stopPlayerTicker(){editorGeneration++;if(playerTicker!=null){ui.removeCallbacks(playerTicker);playerTicker=null;}editorPlayerReady=false;if(editorPlayer!=null){try{editorPlayer.reset();editorPlayer.release();}catch(Exception ignored){}editorPlayer=null;}if(editorSurface!=null){editorSurface.release();editorSurface=null;}editorPreview=null;}
     LinearLayout titleBar(String title,Runnable back){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);Button b=secondary("‹");b.setTextSize(28);b.setOnClickListener(v->back.run());r.addView(b,size(52,52));TextView t=label(title,23,Color.WHITE,true);t.setGravity(Gravity.CENTER);r.addView(t,new LinearLayout.LayoutParams(0,52==0?-2:dp(52),1));Space x=new Space(this);r.addView(x,size(52,52));return r;}
     TextView section(String t){TextView v=label(t,16,Color.WHITE,true);v.setPadding(0,dp(22),0,dp(9));return v;}
     Button chip(String text,boolean active){Button b=new Button(this);b.setText(text);b.setTextSize(14);b.setAllCaps(false);b.setPadding(dp(5),dp(5),dp(5),dp(5));styleChip(b,active);return b;}
-    private void styleChip(Button b,boolean active){b.setTextColor(Color.WHITE);b.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);b.setBackground(round(active?Color.rgb(44,91,175):CARD,14,active?BLUE:Color.rgb(42,58,84)));}
+    void styleChip(Button b,boolean active){b.setTextColor(Color.WHITE);b.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);b.setBackground(round(active?Color.rgb(44,91,175):CARD,14,active?BLUE:Color.rgb(42,58,84)));}
     Button action(String text,int color){Button b=new Button(this);b.setText(text);b.setTextColor(Color.WHITE);b.setTextSize(17);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setAllCaps(false);b.setMinHeight(dp(58));b.setBackground(round(color,18,Color.TRANSPARENT));return b;}
     Button secondary(String text){Button b=action(text,CARD);b.setBackground(round(CARD,16,Color.rgb(48,72,110)));return b;}
     Spinner styledSpinner(String[] values){Spinner s=new Spinner(this);ArrayAdapter<String>a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);s.setAdapter(a);s.setBackground(round(CARD,14,Color.rgb(48,72,110)));s.setPadding(dp(8),dp(5),dp(8),dp(5));return s;}

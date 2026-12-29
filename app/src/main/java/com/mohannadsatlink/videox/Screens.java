@@ -128,7 +128,9 @@ final class Screens {
         Button open = a.chip("فتح", false), save = a.chip("حفظ", true), share = a.chip("مشاركة", false), delete = a.chip("حذف", false);
         open.setOnClickListener(v -> a.open(file)); save.setOnClickListener(v -> a.export(file)); share.setOnClickListener(v -> a.share(file));
         delete.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("حذف الملف؟").setMessage(file.getName()).setPositiveButton("حذف", (d, w) -> { if (file.delete()) { a.toast("تم الحذف"); deleted.run(); } else a.toast("تعذر الحذف"); }).setNegativeButton("رجوع", null).show());
-        row.addView(open, a.weight()); row.addView(save, a.weightMargin()); row.addView(share, a.weightMargin()); row.addView(delete, a.weightMargin()); card.addView(row, a.matchTop(8)); return card;
+        row.addView(open, a.weight()); row.addView(save, a.weightMargin()); row.addView(share, a.weightMargin()); row.addView(delete, a.weightMargin()); card.addView(row, a.matchTop(8));
+        if (mime.startsWith("audio/")) { LinearLayout extra = a.row(); Button cut = a.chip("✂ قص", false), ring = a.chip("نغمة رنين", false); cut.setOnClickListener(v -> a.loadVideo(Uri.fromFile(file), "قص صوت")); ring.setOnClickListener(v -> a.ringtone(file)); extra.addView(cut, a.weight()); extra.addView(ring, a.weightMargin()); card.addView(extra, a.matchTop(8)); }
+        return card;
     }
 
     void results(ArrayList<String> paths, long original) {
