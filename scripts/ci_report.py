@@ -13,7 +13,7 @@ if "failed=0" not in report:
     note("error", "Logcat", "\n".join(line[:240] for line in log.splitlines() if not re.search(r"\tat |\bframe=", line)))
 
 import base64, os, subprocess
-names = [n for n in ["home", "cutter", "cutter_zoom", "cutter_fail"] if os.path.exists(f"ci-out/shot_{n}.png")][:3]
+names = [n for n in ["cutter_zoom", "cutter_fail"] if os.path.exists(f"ci-out/shot_{n}.png")][:3]
 cmd = ["ffmpeg", "-v", "error", "-y"]
 for n in names: cmd += ["-i", f"ci-out/shot_{n}.png"]
 subprocess.run(cmd + ["-filter_complex", "".join(f"[{i}]scale=440:978[s{i}];" for i in range(len(names))) + "".join(f"[s{i}]" for i in range(len(names))) + f"hstack={len(names)}", "-c:v", "libwebp", "-quality", "45", "ci-out/a.webp"])

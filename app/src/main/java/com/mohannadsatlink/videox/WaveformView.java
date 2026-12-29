@@ -47,6 +47,7 @@ final class WaveformView extends View {
     long start() { return start; }
     long end() { return end; }
     int filled() { return filled; }
+    long visibleMs() { return Math.round(span); }
 
     void zoom(double factor) { zoom(factor, playhead >= from && playhead <= from + span ? playhead : from + span / 2); }
     private void zoom(double factor, double around) { double next = Math.max(Math.min(1000, total), Math.min(total, span / factor)); from = around - (around - from) * next / span; span = next; clampWindow(); invalidate(); }
