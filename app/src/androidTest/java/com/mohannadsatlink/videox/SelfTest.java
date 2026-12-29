@@ -117,7 +117,7 @@ public final class SelfTest extends Instrumentation {
         try {
             runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("song.mp3")), "قص صوت")); Thread.sleep(6000);
             WaveformView[] wave = new WaveformView[1]; runOnMainSync(() -> findWave(screen.getWindow().getDecorView(), wave)); is(wave[0] != null, "no waveform"); is(Math.abs(wave[0].filled() - 1500) < 15, "waveform buckets " + wave[0].filled());
-            runOnMainSync(() -> wave[0].setRange(5000, 9000)); tap("+"); is(wave[0].end() == 9100 || wave[0].start() == 5100, "stepper gave " + wave[0].start() + "-" + wave[0].end());
+            runOnMainSync(() -> wave[0].setRange(5000, 9000)); tapDescribed("البداية زائد"); tapDescribed("النهاية ناقص"); is(wave[0].start() == 5100 && wave[0].end() == 8900, "stepper gave " + wave[0].start() + "-" + wave[0].end());
             runOnMainSync(() -> wave[0].setRange(5000, 9000)); tap("استماع"); Thread.sleep(1200); is(button("إيقاف") != null, "not playing"); shot("cutter"); Thread.sleep(3800); is(button("إيقاف") == null, "did not stop at the end handle");
             long before = wave[0].start(); float density = screen.getResources().getDisplayMetrics().density, side = 26 * density, x = side + 5000f / 30000 * (wave[0].getWidth() - 2 * side) - 11 * density;
             runOnMainSync(() -> { touch(wave[0], android.view.MotionEvent.ACTION_DOWN, x); touch(wave[0], android.view.MotionEvent.ACTION_MOVE, x + 30 * density); touch(wave[0], android.view.MotionEvent.ACTION_UP, x + 30 * density); }); is(wave[0].start() > before + 1000 && wave[0].end() == 9000, "drag gave " + wave[0].start());
@@ -127,6 +127,9 @@ public final class SelfTest extends Instrumentation {
             tap("نغمة رنين"); Thread.sleep(2500); try (android.database.Cursor c = app.getContentResolver().query(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{"_id", "is_ringtone"}, "_display_name=?", new String[]{files[0].getName()}, null)) { is(c != null && c.moveToFirst() && c.getInt(1) == 1, "ringtone not registered"); app.getContentResolver().delete(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0)), null, null); }
             files[0].delete(); getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(500); passed++; line("PASS MP3 cutter page");
         } catch (Throwable e) { failed++; line("FAIL MP3 cutter page: " + e); shotQuietly("cutter_fail"); }
+    }
+    private void tapDescribed(String description) throws Exception {
+        ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> { screen.getWindow().getDecorView().findViewsWithText(found, description, android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); if (!found.isEmpty()) found.get(0).performClick(); }); is(!found.isEmpty(), "no button described " + description);
     }
     private void shotQuietly(String name) { try { shot(name); } catch (Exception ignored) {} }
     private static void touch(android.view.View v, int action, float x) { long now = android.os.SystemClock.uptimeMillis(); android.view.MotionEvent e = android.view.MotionEvent.obtain(now, now, action, x, 60, 0); v.dispatchTouchEvent(e); e.recycle(); }
