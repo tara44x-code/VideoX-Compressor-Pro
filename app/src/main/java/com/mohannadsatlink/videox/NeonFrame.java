@@ -44,10 +44,10 @@ final class NeonFrame extends Drawable {
 
     private void card(Canvas c, float w, float h) {
         float inset = dp(3), cut = Math.min(dp(15), h * .2f); outline(inset, cut, w, h);
-        fill(new LinearGradient(0, 0, w, h, new int[]{mix(first, .30f), Color.rgb(8, 11, 34), mix(second, .24f)}, new float[]{0, .5f, 1}, Shader.TileMode.CLAMP)); c.drawPath(path, paint);
+        fill(new LinearGradient(0, 0, w, h, new int[]{mix(first, .25f), Color.rgb(8, 11, 34), mix(second, .20f)}, new float[]{0, .5f, 1}, Shader.TileMode.CLAMP)); c.drawPath(path, paint);
         c.save(); c.clipPath(path);
         fill(new RadialGradient(w * .5f, h, Math.max(1, w * .45f), new int[]{alpha(second, 80), alpha(second, 0)}, null, Shader.TileMode.CLAMP)); c.drawRect(0, 0, w, h, paint);
-        if (kind == WIDE) { honeycomb(c, 0, h * .45f, h, second); honeycomb(c, w, h * .55f, h, first); }
+        if (kind == WIDE) { honeycomb(c, 0, h * .45f, h, second); honeycomb(c, w, h * .55f, h, first); outline(inset, cut, w, h); /* النقشة تستعمل نفس المسار */ }
         c.restore();
         LinearGradient edge = new LinearGradient(0, 0, w, h, new int[]{first, mix(first, .62f), mix(second, .7f), second}, new float[]{0, .4f, .68f, 1}, Shader.TileMode.CLAMP);
         stroke(edge, dp(6), 38); c.drawPath(path, paint); stroke(edge, dp(3.4f), 72); c.drawPath(path, paint); stroke(edge, dp(1.4f), 255); c.drawPath(path, paint);

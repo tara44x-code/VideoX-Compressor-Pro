@@ -126,8 +126,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2); gap.setMarginStart(dp(10)); brand.addView(new NeonText(this, "VideoX Compressor", 21, false), gap);
         LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(-2, -2); badge.setMarginStart(dp(9)); brand.addView(new NeonText(this, "PRO", 13, true), badge); page.addView(brand, match());
         LinearLayout maker = row(); maker.setGravity(Gravity.CENTER); maker.addView(glow(), new LinearLayout.LayoutParams(dp(54), dp(6))); TextView developer = label("المطور: مهند سات لنك", 13, Color.rgb(176, 190, 235), false); developer.setPadding(dp(10), 0, dp(10), 0); maker.addView(developer); maker.addView(glow(), new LinearLayout.LayoutParams(dp(54), dp(6))); page.addView(maker, matchTop(2));
-        TextView hero = label("ضغط قوي مع الحفاظ على نقاوة الفيديو", 20, Color.WHITE, true); hero.setGravity(Gravity.CENTER); page.addView(hero, matchTop(12));
-        TextView sub = label("كل المعالجة تتم داخل جهازك بدون رفع الفيديو", 13, Color.rgb(165, 178, 228), false); sub.setGravity(Gravity.CENTER); page.addView(sub, matchTop(3));
+        TextView hero = scaled("ضغط قوي مع الحفاظ على نقاوة الفيديو", .074f, 17, 22, Color.WHITE, true); page.addView(hero, matchTop(12));
+        TextView sub = scaled("كل المعالجة تتم داخل جهازك بدون رفع الفيديو", .052f, 13, 16, Color.rgb(165, 178, 228), false); page.addView(sub, matchTop(3));
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(dp(190), dp(8)); under.gravity = Gravity.CENTER_HORIZONTAL; under.topMargin = dp(7); under.bottomMargin = dp(9); page.addView(glow(), under);
 
         int c = NeonFrame.CYAN, b = NeonFrame.BLUE, v = NeonFrame.VIOLET, k = NeonFrame.PINK, t = NeonFrame.TEAL;
@@ -149,7 +149,7 @@ public final class MainActivity extends Activity {
     private View glow() { View line = new View(this); line.setBackground(NeonFrame.line(getResources().getDisplayMetrics().density)); return line; }
     private android.graphics.drawable.Drawable touch(NeonFrame frame) { return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(70, 150, 200, 255)), frame, null); }
     private int homeCardWidth() { return (getResources().getDisplayMetrics().widthPixels - dp(28) - dp(9)) / 2; }
-    private int homeCardHeight() { return Math.max(dp(76), Math.min(dp(118), Math.round(homeCardWidth() * .385f))); }
+    private int homeCardHeight() { return Math.max(dp(76), Math.min(dp(98), Math.round(homeCardWidth() * .385f))); }
     /** حجم خط يتبع عرض البطاقة، بين حد أدنى مقروء وحد أعلى معقول. */
     private TextView scaled(String text, float part, int least, int most, int color, boolean bold) { TextView t = label(text, 12, color, bold); t.setGravity(Gravity.CENTER); t.setTextSize(Math.max(least, Math.min(most, homeCardWidth() / getResources().getDisplayMetrics().density * part))); return t; }
 
