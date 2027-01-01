@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 app=com.mohannadsatlink.videox.debug; mkdir -p ci-out
+# أي أمر يعلّق يُقطع، حتى يظهر السبب بدل انتظار ساعة
+adb() { timeout 120 adb "$@"; }
 adb install -r -g app/build/outputs/apk/preview/app-preview.apk
 adb install -r -g app/build/outputs/apk/androidTest/preview/app-preview-androidTest.apk
 adb shell settings put system screen_off_timeout 1800000; adb logcat -c
@@ -16,7 +18,8 @@ P
 }
 adb shell am start -W -n $app/com.mohannadsatlink.videox.MainActivity; sleep 5; shot home1; sleep 1; shot home2
 adb shell input swipe 500 1500 500 200 300; sleep 2; tap "الإعدادات ومعلومات"; sleep 3; shot settings1; adb shell input swipe 500 1500 500 200 300; sleep 2; shot settings2
-timeout 1500 adb shell am instrument -w $app.test/com.mohannadsatlink.videox.SelfTest | tee ci-out/selftest.txt
+timeout 1400 adb logcat -v time -s SelfTest:V > ci-out/progress.txt &
+timeout 1200 adb shell am instrument -w $app.test/com.mohannadsatlink.videox.SelfTest | tee ci-out/selftest.txt
 for n in home preview result files library pro trim split gif images settings home_1080 home_1504 home_720 portrait trim_new trim_result trim_fail cutter cutter_zoom cutter_fail audio hdr; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
 adb logcat -d -s VideoX:V SelfTest:V AndroidRuntime:E ffmpeg-kit:E > ci-out/logcat.txt
 python3 scripts/ci_report.py

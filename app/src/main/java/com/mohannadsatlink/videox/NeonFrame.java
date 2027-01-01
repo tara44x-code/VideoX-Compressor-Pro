@@ -1,5 +1,6 @@
 package com.mohannadsatlink.videox;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -18,6 +19,8 @@ final class NeonFrame extends Drawable {
     private static final int CARD = 0, WIDE = 1, PILL = 2, LINE = 3, PAGE = 4;
     private final int kind, first, second; private final float density;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final Path path = new Path();
+    private final Paint copy = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private Bitmap cache; private int cachedWidth, cachedHeight;
 
     private NeonFrame(int kind, int first, int second, float density) { this.kind = kind; this.first = first; this.second = second; this.density = density; }
     static NeonFrame card(int first, int second, float density) { return new NeonFrame(CARD, first, second, density); }
@@ -27,11 +30,16 @@ final class NeonFrame extends Drawable {
     static NeonFrame line(float density) { return new NeonFrame(LINE, CYAN, VIOLET, density); }
     static NeonFrame page(float density) { return new NeonFrame(PAGE, CYAN, VIOLET, density); }
 
+    /** يُرسم التوهج مرة واحدة ويُحفظ صورة. بدونها يعاد رسم كل الطبقات مع كل حركة للاسم المتحرك. */
     @Override public void draw(Canvas canvas) {
-        Rect b = getBounds(); if (b.width() <= 0 || b.height() <= 0) return;
-        canvas.save(); canvas.translate(b.left, b.top); float w = b.width(), h = b.height();
-        if (kind == PAGE) page(canvas, w, h); else if (kind == LINE) line(canvas, w, h); else if (kind == PILL) pill(canvas, w, h); else card(canvas, w, h);
-        canvas.restore();
+        Rect b = getBounds(); int w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+        if (cache == null || cachedWidth != w || cachedHeight != h) {
+            // خلفية الصفحة ناعمة وطويلة، فيكفيها نصف الدقة وربع الذاكرة.
+            float scale = kind == PAGE ? .5f : 1f; cache = Bitmap.createBitmap(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), Bitmap.Config.ARGB_8888); cachedWidth = w; cachedHeight = h;
+            Canvas c = new Canvas(cache); c.scale(cache.getWidth() / (float) w, cache.getHeight() / (float) h);
+            if (kind == PAGE) page(c, w, h); else if (kind == LINE) line(c, w, h); else if (kind == PILL) pill(c, w, h); else card(c, w, h);
+        }
+        canvas.drawBitmap(cache, null, b, copy);
     }
 
     private void card(Canvas c, float w, float h) {

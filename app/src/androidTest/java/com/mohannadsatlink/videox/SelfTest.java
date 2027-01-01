@@ -42,9 +42,9 @@ public final class SelfTest extends Instrumentation {
             userFlows();
             cutterPage();
             trimPage();
-            homePage();
             layoutAndAbout();
             all();
+            homePage();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
         result.putString("stream", "\n" + report + "\nSELFTEST passed=" + passed + " failed=" + failed + "\n");
         finish(failed == 0 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
