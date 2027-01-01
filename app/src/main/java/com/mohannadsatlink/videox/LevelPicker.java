@@ -27,13 +27,13 @@ final class LevelPicker extends LinearLayout {
         descriptions = new String[]{"أصغر حجم، للإرسال والواتساب", "توازن بين الحجم والوضوح", "أعلى نقاوة بالدقة الأصلية"};
         for (int i = 0; i < 3; i++) {
             FrameMath.Level value = FrameMath.Level.values()[i];
-            LinearLayout card = new LinearLayout(context); card.setOrientation(HORIZONTAL); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(dp(16), dp(13), dp(16), dp(13));
+            LinearLayout card = new LinearLayout(context); card.setOrientation(HORIZONTAL); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(dp(13), dp(8), dp(13), dp(8));
             LinearLayout text = new LinearLayout(context); text.setOrientation(VERTICAL);
-            text.addView(text(titles[i], 17, Color.WHITE, true)); details[i] = text(descriptions[i], 13, Color.rgb(170, 188, 218), false); text.addView(details[i]);
+            text.addView(text(titles[i], 15, Color.WHITE, true)); details[i] = text(descriptions[i], 12, Color.rgb(170, 188, 218), false); text.addView(details[i]);
             card.addView(text, new LayoutParams(0, -2, 1));
-            results[i] = text("", 15, COLORS[i], true); results[i].setGravity(Gravity.CENTER); LayoutParams side = new LayoutParams(-2, -2); side.setMarginStart(dp(12)); card.addView(results[i], side);
+            results[i] = text("", 14, COLORS[i], true); results[i].setGravity(Gravity.CENTER); LayoutParams side = new LayoutParams(-2, -2); side.setMarginStart(dp(12)); card.addView(results[i], side);
             card.setClickable(true); card.setOnClickListener(v -> { select(value); if (listener != null) listener.onPicked(value); });
-            LayoutParams params = new LayoutParams(-1, -2); params.topMargin = i == 0 ? 0 : dp(9);
+            LayoutParams params = new LayoutParams(-1, -2); params.topMargin = i == 0 ? 0 : dp(7);
             cards[i] = card; addView(card, params);
         }
         select(level);

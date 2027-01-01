@@ -183,7 +183,7 @@ final class Screens {
 
     /** offsetMs: موضع بداية الناتج داخل الفيديو الأصلي. */
     void compare(LinearLayout page, Uri original, File result, long offsetMs) {
-        CompareView view = new CompareView(a); view.setBackground(a.round(Color.BLACK, 16, Color.TRANSPARENT)); view.setClipToOutline(true); page.addView(view, new LinearLayout.LayoutParams(-1, a.dp(280)));
+        CompareView view = new CompareView(a); view.setBackground(a.round(Color.BLACK, 16, Color.TRANSPARENT)); view.setClipToOutline(true); page.addView(view, new LinearLayout.LayoutParams(-1, Math.max(a.dp(280), a.previewHeight())));
         TextView hint = a.label("اسحب الخط لمقارنة نفس اللقطة، والشريط لتغيير اللحظة", 12, SOFT, false); hint.setGravity(Gravity.CENTER); page.addView(hint, a.matchTop(6));
         SeekBar time = new SeekBar(a); time.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); time.setMax(100); time.setProgress(40); page.addView(time, a.matchTop(4)); int[] latest = {0};
         java.util.function.IntConsumer load = percent -> { int ticket = ++latest[0]; a.previewWorker.execute(() -> {

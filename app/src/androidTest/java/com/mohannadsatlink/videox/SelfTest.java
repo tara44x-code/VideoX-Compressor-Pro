@@ -41,6 +41,7 @@ public final class SelfTest extends Instrumentation {
             trimBarOnAudioPage();
             userFlows();
             cutterPage();
+            layoutAndAbout();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
         result.putString("stream", "\n" + report + "\nSELFTEST passed=" + passed + " failed=" + failed + "\n");
@@ -130,6 +131,17 @@ public final class SelfTest extends Instrumentation {
     }
     private void tapDescribed(String description) throws Exception {
         ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> { screen.getWindow().getDecorView().findViewsWithText(found, description, android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); if (!found.isEmpty()) found.get(0).performClick(); }); is(!found.isEmpty(), "no button described " + description);
+    }
+    /** المعاينة كبيرة والأزرار صغيرة لكن قابلة للضغط، وفيديو المطور يتكرر بلا صوت ويتحرر بعد الخروج. */
+    private void layoutAndAbout() {
+        try {
+            runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("port.mp4")), "قص")); Thread.sleep(3000); shot("portrait"); int tall = screen.getResources().getDisplayMetrics().heightPixels; float density = screen.getResources().getDisplayMetrics().density;
+            is(screen.previewHeight() > tall * .45, "portrait preview " + screen.previewHeight() + " of " + tall); android.widget.Button play = button("تشغيل"); is(play != null && play.getHeight() >= 40 * density && play.getHeight() <= 52 * density, "button height " + (play == null ? 0 : play.getHeight() / density));
+            runOnMainSync(() -> screen.showSettings()); Thread.sleep(2500); android.media.MediaPlayer[] p = {screen.aboutPlayer}; is(p[0] != null && p[0].isPlaying() && p[0].isLooping(), "about video not playing"); shot("settings");
+            int first = p[0].getCurrentPosition(); Thread.sleep(9000); is(p[0].isPlaying(), "about video stopped"); line("   about video at " + first + " ms, then " + p[0].getCurrentPosition() + " ms after 9s");
+            is(p[0].getCurrentPosition() < first + 8000, "did not loop"); for (android.media.MediaPlayer.TrackInfo t : p[0].getTrackInfo()) is(t.getTrackType() != android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO, "has sound");
+            runOnMainSync(() -> screen.showHome()); Thread.sleep(600); shot("home"); is(screen.aboutPlayer == null, "about player leaked"); passed++; line("PASS layout and about video");
+        } catch (Throwable e) { failed++; line("FAIL layout and about video: " + e); }
     }
     private void shotQuietly(String name) { try { shot(name); } catch (Exception ignored) {} }
     private static void touch(android.view.View v, int action, float x) { long now = android.os.SystemClock.uptimeMillis(); android.view.MotionEvent e = android.view.MotionEvent.obtain(now, now, action, x, 60, 0); v.dispatchTouchEvent(e); e.recycle(); }

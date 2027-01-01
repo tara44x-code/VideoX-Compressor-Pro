@@ -99,7 +99,7 @@ final class AudioCutter {
     private View stepper(String name, TextView value, boolean isStart) {
         LinearLayout box = a.row(); box.setGravity(Gravity.CENTER_VERTICAL); box.setBackground(a.round(Color.rgb(44, 40, 110), 12, Color.rgb(140, 65, 255)));
         Button minus = sign("−", name + " ناقص", isStart, -1), plus = sign("+", name + " زائد", isStart, 1);
-        box.addView(minus, a.size(42, 46)); box.addView(value, new LinearLayout.LayoutParams(0, a.dp(46), 1)); box.addView(plus, a.size(42, 46));
+        box.addView(minus, a.size(42, 42)); box.addView(value, new LinearLayout.LayoutParams(0, a.dp(42), 1)); box.addView(plus, a.size(42, 42));
         value.setContentDescription(name + ". اضغط لكتابة الوقت"); value.setOnClickListener(v -> typeTime(name, isStart)); return box;
     }
 

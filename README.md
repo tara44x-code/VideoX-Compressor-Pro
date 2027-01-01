@@ -1,6 +1,6 @@
-# VideoX Compressor Pro 5.5
+# VideoX Compressor Pro 5.6
 
-![VideoX Compressor Pro](app/src/main/res/drawable-nodpi/about_image.webp)
+![VideoX Compressor Pro](docs/about_image.webp)
 
 تطبيق أندرويد لضغط الفيديو وقصه وتحويله ودمجه واستخراج الصوت. كل المعالجة داخل الجهاز، والإنترنت يُستخدم للتحقق من التحديثات فقط.
 

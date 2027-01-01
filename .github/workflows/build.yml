@@ -19,7 +19,7 @@ jobs:
       - name: Test clips
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && bash scripts/make_fixtures.sh
       - name: Build
-        run: sh ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace
+        run: sh ./gradlew assembleDebug assemblePreview assemblePreviewAndroidTest assembleRelease --stacktrace
       - uses: actions/upload-artifact@v5
         with:
           name: VideoX-debug-apk

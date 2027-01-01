@@ -15,8 +15,8 @@ android {
         applicationId 'com.mohannadsatlink.videox'
         minSdk 26
         targetSdk 35
-        versionCode 20
-        versionName '5.5'
+        versionCode 21
+        versionName '5.6'
         testInstrumentationRunner 'com.mohannadsatlink.videox.SelfTest'
     }
 
@@ -29,12 +29,21 @@ android {
         }
     }
 
+    testBuildType 'preview'
+
     buildTypes {
         release {
             if (keystoreFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // مطابق للنسخة المنشورة (بعد تصغير R8) لكن بتوقيع تجريبي، وعليه يعمل الاختبار الذاتي.
+        preview {
+            initWith release
+            signingConfig signingConfigs.debug
+            applicationIdSuffix '.debug'
+            testProguardFiles 'proguard-rules.pro'
         }
         debug {
             applicationIdSuffix '.debug'

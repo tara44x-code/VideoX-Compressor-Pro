@@ -154,10 +154,10 @@ public final class MainActivity extends Activity {
         setPage(page);
     }
 
-    private void toolRow(LinearLayout page, View first, View second) { LinearLayout r = row(); r.addView(first, weight()); r.addView(second, weightMargin()); page.addView(r); page.addView(space(12)); }
+    private void toolRow(LinearLayout page, View first, View second) { LinearLayout r = row(); r.addView(first, weight()); r.addView(second, weightMargin()); page.addView(r); page.addView(space(9)); }
 
     private View tool(String glyph, String title, String subtitle, View.OnClickListener click) {
-        LinearLayout box = card(); box.setGravity(Gravity.CENTER); box.setMinimumHeight(dp(126)); box.setPadding(dp(10),dp(14),dp(10),dp(14)); box.setOnClickListener(click); box.setClickable(true);
+        LinearLayout box = card(); box.setGravity(Gravity.CENTER); box.setMinimumHeight(dp(98)); box.setPadding(dp(8),dp(8),dp(8),dp(8)); box.setOnClickListener(click); box.setClickable(true);
         TextView g = label(glyph, 34, Color.rgb(96,175,255), true); g.setGravity(Gravity.CENTER); box.addView(g);
         TextView t = label(title, 17, Color.WHITE, true); t.setGravity(Gravity.CENTER); box.addView(t,matchTop(3));
         TextView s = label(subtitle, 13, Color.rgb(170,188,218), false); s.setGravity(Gravity.CENTER); box.addView(s,matchTop(4));
@@ -305,15 +305,15 @@ public final class MainActivity extends Activity {
         previewFrame.setBackgroundColor(Color.BLACK);
         TextureView preview = new TextureView(this); preview.setOpaque(true);
         previewFrame.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        page.addView(previewFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(205)));
+        page.addView(previewFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewHeight()));
         TextView previewStatus=label("جاري تجهيز معاينة الفيديو…",13,Color.rgb(151,170,205),false);previewStatus.setGravity(Gravity.CENTER);page.addView(previewStatus,matchTop(5));
 
-        LinearLayout playerCard=card(); TextView playTime=label("00:00 / "+VideoInfo.time(info.durationMs),14,Color.WHITE,true);playTime.setGravity(Gravity.CENTER);playerCard.addView(playTime);
-        SeekBar playback=new SeekBar(this);playback.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);playback.setMax((int)Math.max(1,Math.min(Integer.MAX_VALUE,info.durationMs)));playerCard.addView(playback,matchTop(6));
+        LinearLayout playerCard=card(); TextView playTime=label("00:00 / "+VideoInfo.time(info.durationMs),14,Color.WHITE,true);playTime.setGravity(Gravity.CENTER);
+        SeekBar playback=new SeekBar(this);playback.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);playback.setMax((int)Math.max(1,Math.min(Integer.MAX_VALUE,info.durationMs)));LinearLayout timeline=row();timeline.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);timeline.setGravity(Gravity.CENTER_VERTICAL);timeline.addView(playback,weight());timeline.addView(playTime,new LinearLayout.LayoutParams(-2,-2));playerCard.addView(timeline);
         LinearLayout transport=row();transport.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button rewind=secondary("−10 ث");Button playPause=action("▶ تشغيل",BLUE);Button forward=secondary("+10 ث");transport.addView(rewind,weight());transport.addView(playPause,weightMargin());transport.addView(forward,weightMargin());playerCard.addView(transport,matchTop(6));
         page.addView(playerCard,matchTop(8));
-        LinearLayout file = card(); TextView n = label(info.name,17,Color.WHITE,true); n.setSingleLine(); file.addView(n); file.addView(label(info.details(),13,Color.rgb(150,171,205),false));file.addView(label(info.technicalDetails(),13,Color.rgb(94,205,137),true),matchTop(6));
-        page.addView(file, matchTop(12));
+        LinearLayout file = card(); TextView n = label(info.name,17,Color.WHITE,true); n.setMaxLines(1);n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); file.addView(n); file.addView(label(info.details(),13,Color.rgb(150,171,205),false));file.addView(label(info.technicalDetails(),13,Color.rgb(94,205,137),true),matchTop(6));
+        if(!trimMode)page.addView(file, matchTop(8));
 
         LevelPicker levels=new LevelPicker(this,convertMode); if(convertMode)levels.select(FrameMath.Level.LOW);
         if (!trimMode) { page.addView(section(convertMode ? "جودة التحويل" : "اختر قوة الضغط")); page.addView(levels, match()); }
@@ -321,7 +321,7 @@ public final class MainActivity extends Activity {
         TextView trimSection=section("نطاق القص");page.addView(trimSection);
         LinearLayout trim=card(); TextView times=label(rangeText(0,info.durationMs),15,Color.WHITE,true); times.setGravity(Gravity.CENTER); trim.addView(times);
         TextView trimHint=label("تظهر لقطات الفيديو هنا — اسحب المقبضين لتحديد الجزء",12,Color.rgb(151,170,205),false);trimHint.setGravity(Gravity.CENTER);trim.addView(trimHint,matchTop(5));
-        VideoTrimBar trimBar=new VideoTrimBar(this);trim.addView(trimBar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(104)));page.addView(trim);
+        VideoTrimBar trimBar=new VideoTrimBar(this);trim.addView(trimBar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(84)));page.addView(trim);if(trimMode)page.addView(file,matchTop(8));
         LinearLayout markButtons=row();markButtons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button markStart=secondary("تعيين الحالية كبداية");Button markEnd=secondary("تعيين الحالية كنهاية");markButtons.addView(markStart,weight());markButtons.addView(markEnd,weightMargin());trim.addView(markButtons,matchTop(8));
         final long[] mediaDuration={Math.max(1,info.durationMs)};trimBar.setDuration(info.durationMs);
         trimBar.setListener((rangeStart,rangeEnd,fromUser)->{long a=(long)(mediaDuration[0]*rangeStart),b=(long)(mediaDuration[0]*rangeEnd);times.setText(rangeText(a,b));if(fromUser)seekEditor(Math.abs(editorPosition()-a)<=Math.abs(editorPosition()-b)?a:b);});
@@ -440,10 +440,10 @@ public final class MainActivity extends Activity {
 
         TrimPanel(LinearLayout page,String playText){
             this.playText=playText;play=action(playText,BLUE);
-            FrameLayout frame=new FrameLayout(MainActivity.this);frame.setBackgroundColor(Color.BLACK);frame.addView(screen,new FrameLayout.LayoutParams(-1,-1));page.addView(frame,new LinearLayout.LayoutParams(-1,dp(230)));page.addView(space(10));
+            FrameLayout frame=new FrameLayout(MainActivity.this);frame.setBackgroundColor(Color.BLACK);frame.addView(screen,new FrameLayout.LayoutParams(-1,-1));page.addView(frame,new LinearLayout.LayoutParams(-1,previewHeight()));page.addView(space(10));
             screen.setOnClickListener(v->toggle());
             LinearLayout box=card();times.setGravity(Gravity.CENTER);box.addView(times);status.setGravity(Gravity.CENTER);box.addView(status,matchTop(5));
-            bar.setDuration(duration);box.addView(bar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(104)));
+            bar.setDuration(duration);box.addView(bar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(84)));
             LinearLayout controls=row();controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button back=secondary("−10 ث"),forward=secondary("+10 ث");
             controls.addView(back,weight());controls.addView(play,weightMargin());controls.addView(forward,weightMargin());box.addView(controls,matchTop(8));
             LinearLayout marks=row();marks.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button markStart=secondary("تعيين الحالية كبداية"),markEnd=secondary("تعيين الحالية كنهاية");
@@ -517,7 +517,7 @@ public final class MainActivity extends Activity {
                     .putExtra("title",title.getText().toString().trim()).putExtra("artist",artist.getText().toString().trim()).putExtra("cover",cover.getSelectedItemPosition()==0?"frame":cover.getSelectedItemPosition()==1&&coverUri!=null?coverUri.toString():"").putExtra("expected",bytes[0]),"جاري استخراج الصوت…");
         });p.addView(go,matchTop(16));setPage(p);trim.open();
     }
-    EditText textField(String hint){EditText f=new EditText(this);f.setHint(hint);f.setHintTextColor(Color.GRAY);f.setTextColor(Color.WHITE);f.setTextSize(16);f.setMaxLines(1);f.setInputType(android.text.InputType.TYPE_CLASS_TEXT);f.setBackground(round(CARD,14,Color.rgb(48,72,110)));f.setPadding(dp(14),dp(12),dp(14),dp(12));return f;}
+    EditText textField(String hint){EditText f=new EditText(this);f.setHint(hint);f.setHintTextColor(Color.GRAY);f.setTextColor(Color.WHITE);f.setTextSize(14);f.setMaxLines(1);f.setInputType(android.text.InputType.TYPE_CLASS_TEXT);f.setBackground(round(CARD,14,Color.rgb(48,72,110)));f.setPadding(dp(12),dp(9),dp(12),dp(9));return f;}
 
     String baseName(){return info.name.replaceAll("(?i)\\.[a-z0-9]{2,5}$","").replaceAll("[^a-zA-Z0-9._\u0600-\u06ff-]+","_");}
 
@@ -594,29 +594,56 @@ public final class MainActivity extends Activity {
 
     String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
 
-    private void showSettings(){LinearLayout p=page();p.addView(titleBar("الإعدادات",this::showHome));p.addView(section("معلومات التطبيق"));LinearLayout c=card();LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.addView(new NeonText(this,"VideoX Compressor",21,false));LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-2,-2);badge.setMarginStart(dp(7));brand.addView(new NeonText(this,"PRO",12,true),badge);c.addView(brand);c.addView(label("الإصدار "+appVersion(),14,Color.LTGRAY,false),matchTop(5));c.addView(label("المطور: مهند سات لنك",16,Color.rgb(98,180,255),true),matchTop(12));c.addView(label("ضاغط ومحوّل Pro لمعالجة الفيديو محليًا مع الحفاظ على خصوصية ملفاتك.",14,Color.LTGRAY,false),matchTop(12));p.addView(c);p.addView(section("ميزات Pro"));LinearLayout pro=card();pro.addView(label("✓ ضغط عالي ومتوسط وخفيف مع ضبط الحجم تلقائياً",15,Color.rgb(67,218,128),true));pro.addView(label("✓ شريط قص بلقطات حقيقية من الفيديو",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ معالجة فيديو بالخلفية مع إشعار التقدم",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ دعم فيديوهات HDR بألوان صحيحة",15,Color.rgb(67,218,128),true),matchTop(8));p.addView(pro);ImageView picture=new ImageView(this);picture.setImageResource(R.drawable.about_image);picture.setAdjustViewBounds(true);picture.setBackground(round(CARD,18,Color.TRANSPARENT));picture.setClipToOutline(true);picture.setContentDescription("صورة تطبيق VideoX Compressor Pro");p.addView(picture,matchTop(18));p.addView(section("التحديثات"));CheckBox auto=new CheckBox(this);auto.setText("التحقق من التحديثات تلقائياً مرة كل يوم");auto.setTextColor(Color.WHITE);auto.setChecked(Updater.automatic(this));auto.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));auto.setOnCheckedChangeListener((v,on)->Updater.setAutomatic(this,on));p.addView(auto);Button update=action("تحقق من وجود تحديث",BLUE);update.setOnClickListener(v->Updater.check(this,true));p.addView(update,matchTop(8));p.addView(label("الإنترنت يُستخدم للتحديث فقط. ملفاتك لا تخرج من هاتفك.",12,Color.rgb(151,170,205),false),matchTop(6));Button github=action("المشروع على GitHub",VIOLET);github.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PROJECT_URL)));}catch(Exception e){toast("لا يوجد متصفح لفتح الرابط");}});p.addView(github,matchTop(14));setPage(p);}
+    MediaPlayer aboutPlayer;
+    /** فيديو المطور: بلا صوت ويتكرر، ويتوقف ويتحرر وحده عند مغادرة الصفحة. */
+    private View aboutVideo(){
+        FrameLayout box=new FrameLayout(this);box.setBackground(round(Color.BLACK,16,Color.TRANSPARENT));box.setClipToOutline(true);box.setContentDescription("فيديو المطور مهند سات لنك");TextureView screen=new TextureView(this);box.addView(screen,new FrameLayout.LayoutParams(-1,-1));
+        screen.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
+            private MediaPlayer player;private Surface surface;
+            public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){
+                try(android.content.res.AssetFileDescriptor f=getResources().openRawResourceFd(R.raw.about_loop)){player=new MediaPlayer();aboutPlayer=player;surface=new Surface(t);player.setDataSource(f.getFileDescriptor(),f.getStartOffset(),f.getLength());player.setSurface(surface);player.setLooping(true);player.setVolume(0f,0f);player.setOnPreparedListener(MediaPlayer::start);player.setOnErrorListener((p,a,b)->{box.setVisibility(View.GONE);return true;});player.prepareAsync();}
+                catch(Exception e){release();box.setVisibility(View.GONE);}
+            }
+            public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){}
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture t){release();return true;}
+            public void onSurfaceTextureUpdated(SurfaceTexture t){}
+            private void release(){if(player!=null)player.release();if(aboutPlayer==player)aboutPlayer=null;player=null;if(surface!=null)surface.release();surface=null;}
+        });
+        return box;
+    }
+
+    void showSettings(){LinearLayout p=page();p.addView(titleBar("الإعدادات",this::showHome));p.addView(section("معلومات التطبيق"));LinearLayout c=card();LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.addView(new NeonText(this,"VideoX Compressor",21,false));LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-2,-2);badge.setMarginStart(dp(7));brand.addView(new NeonText(this,"PRO",12,true),badge);c.addView(brand);c.addView(label("الإصدار "+appVersion(),14,Color.LTGRAY,false),matchTop(5));c.addView(label("المطور: مهند سات لنك",16,Color.rgb(98,180,255),true),matchTop(8));int tall=Math.min(Math.round(getResources().getDisplayMetrics().heightPixels*.48f),dp(440));LinearLayout.LayoutParams about=new LinearLayout.LayoutParams(tall*9/16,tall);about.gravity=Gravity.CENTER_HORIZONTAL;about.topMargin=dp(10);c.addView(aboutVideo(),about);c.addView(label("ضاغط ومحوّل Pro لمعالجة الفيديو محليًا مع الحفاظ على خصوصية ملفاتك.",14,Color.LTGRAY,false),matchTop(12));p.addView(c);p.addView(section("ميزات Pro"));LinearLayout pro=card();pro.addView(label("✓ ضغط عالي ومتوسط وخفيف مع ضبط الحجم تلقائياً",15,Color.rgb(67,218,128),true));pro.addView(label("✓ شريط قص بلقطات حقيقية من الفيديو",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ معالجة فيديو بالخلفية مع إشعار التقدم",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ دعم فيديوهات HDR بألوان صحيحة",15,Color.rgb(67,218,128),true),matchTop(8));p.addView(pro);p.addView(section("التحديثات"));CheckBox auto=new CheckBox(this);auto.setText("التحقق من التحديثات تلقائياً مرة كل يوم");auto.setTextColor(Color.WHITE);auto.setChecked(Updater.automatic(this));auto.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));auto.setOnCheckedChangeListener((v,on)->Updater.setAutomatic(this,on));p.addView(auto);Button update=action("تحقق من وجود تحديث",BLUE);update.setOnClickListener(v->Updater.check(this,true));p.addView(update,matchTop(8));p.addView(label("الإنترنت يُستخدم للتحديث فقط. ملفاتك لا تخرج من هاتفك.",12,Color.rgb(151,170,205),false),matchTop(6));Button github=action("المشروع على GitHub",VIOLET);github.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PROJECT_URL)));}catch(Exception e){toast("لا يوجد متصفح لفتح الرابط");}});p.addView(github,matchTop(14));setPage(p);}
 
     @Override public void onBackPressed(){if(processing){moveTaskToBack(true);return;}if(homeScreen)super.onBackPressed();else showHome();}
     @Override protected void onDestroy(){stopPlayerTicker();worker.shutdownNow();thumbnailWorker.shutdownNow();previewWorker.shutdownNow();super.onDestroy();}
 
-    LinearLayout page(){LinearLayout p=column();p.setPadding(dp(18),dp(18),dp(18),dp(28));return p;}
+    LinearLayout page(){LinearLayout p=column();p.setPadding(dp(14),dp(10),dp(14),dp(24));return p;}
     /** صفحة تدير تمريرها بنفسها، مثل قائمة طويلة. */
     void setRawPage(View v){stopPlayerTicker();root.removeAllViews();root.addView(v,new FrameLayout.LayoutParams(-1,-1));}
     void setPage(LinearLayout p){stopPlayerTicker();root.removeAllViews();ScrollView s=new ScrollView(this);s.setFillViewport(true);s.addView(p,new ScrollView.LayoutParams(-1,-2));root.addView(s,new FrameLayout.LayoutParams(-1,-1));}
     int editorPosition(){try{return editorPlayerReady&&editorPlayer!=null?editorPlayer.getCurrentPosition():0;}catch(Exception ignored){return 0;}}
     boolean isEditorPlaying(){try{return editorPlayerReady&&editorPlayer!=null&&editorPlayer.isPlaying();}catch(Exception ignored){return false;}}
     void seekEditor(long ms){try{if(editorPlayerReady&&editorPlayer!=null)editorPlayer.seekTo((int)Math.max(0,Math.min(Integer.MAX_VALUE,ms)),MediaPlayer.SEEK_CLOSEST);}catch(Exception ignored){}}
+    /** ارتفاع شاشة العرض من شكل الفيديو نفسه، وبحد أقصى نصف الشاشة تقريباً حتى تبقى الأزرار تحته ظاهرة. */
+    int previewHeight(){
+        android.util.DisplayMetrics m=getResources().getDisplayMetrics();int most=Math.round(m.heightPixels*.5f),least=Math.min(most,dp(200));
+        if(info==null||info.width<=0||info.height<=0)return least;
+        return Math.max(least,Math.min(most,Math.round((m.widthPixels-dp(28))*(info.height/(float)info.width))));
+    }
     private void fitPreview(TextureView view,int videoWidth,int videoHeight){if(videoWidth<=0||videoHeight<=0||view.getWidth()<=0||view.getHeight()<=0)return;float scale=Math.min((float)view.getWidth()/videoWidth,(float)view.getHeight()/videoHeight);android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setScale(videoWidth*scale/view.getWidth(),videoHeight*scale/view.getHeight(),view.getWidth()/2f,view.getHeight()/2f);view.setTransform(matrix);}
     private void stopPlayerTicker(){editorGeneration++;if(playerTicker!=null){ui.removeCallbacks(playerTicker);playerTicker=null;}editorPlayerReady=false;if(editorPlayer!=null){try{editorPlayer.reset();editorPlayer.release();}catch(Exception ignored){}editorPlayer=null;}if(editorSurface!=null){editorSurface.release();editorSurface=null;}editorPreview=null;}
-    LinearLayout titleBar(String title,Runnable back){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);Button b=secondary("‹");b.setTextSize(28);b.setOnClickListener(v->back.run());r.addView(b,size(52,52));TextView t=label(title,23,Color.WHITE,true);t.setGravity(Gravity.CENTER);r.addView(t,new LinearLayout.LayoutParams(0,52==0?-2:dp(52),1));Space x=new Space(this);r.addView(x,size(52,52));return r;}
-    TextView section(String t){TextView v=label(t,16,Color.WHITE,true);v.setPadding(0,dp(22),0,dp(9));return v;}
-    Button chip(String text,boolean active){Button b=new Button(this);b.setText(text);b.setTextSize(14);b.setAllCaps(false);b.setPadding(dp(5),dp(5),dp(5),dp(5));styleChip(b,active);return b;}
+    LinearLayout titleBar(String title,Runnable back){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);Button b=secondary("‹");b.setTextSize(23);b.setPadding(0,0,0,0);b.setContentDescription("رجوع");b.setOnClickListener(v->back.run());r.addView(b,size(44,44));TextView t=label(title,23,Color.WHITE,true);t.setGravity(Gravity.CENTER);r.addView(t,new LinearLayout.LayoutParams(0,dp(44),1));Space x=new Space(this);r.addView(x,size(44,44));return r;}
+    TextView section(String t){TextView v=label(t,16,Color.WHITE,true);v.setPadding(0,dp(14),0,dp(6));return v;}
+    Button chip(String text,boolean active){Button b=new Button(this);b.setText(text);b.setTextSize(13);b.setAllCaps(false);compact(b,40);b.setPadding(dp(4),dp(4),dp(4),dp(4));styleChip(b,active);return b;}
     void styleChip(Button b,boolean active){b.setTextColor(Color.WHITE);b.setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);b.setBackground(round(active?Color.rgb(44,91,175):CARD,14,active?BLUE:Color.rgb(42,58,84)));}
-    Button action(String text,int color){Button b=new Button(this);b.setText(text);b.setTextColor(Color.WHITE);b.setTextSize(17);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setAllCaps(false);b.setMinHeight(dp(58));b.setBackground(round(color,18,Color.TRANSPARENT));return b;}
-    Button secondary(String text){Button b=action(text,CARD);b.setBackground(round(CARD,16,Color.rgb(48,72,110)));return b;}
-    Spinner styledSpinner(String[] values){Spinner s=new Spinner(this);ArrayAdapter<String>a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);s.setAdapter(a);s.setBackground(round(CARD,14,Color.rgb(48,72,110)));s.setPadding(dp(8),dp(5),dp(8),dp(5));return s;}
-    LinearLayout card(){LinearLayout l=column();l.setPadding(dp(16),dp(16),dp(16),dp(16));l.setBackground(round(CARD,18,Color.rgb(28,48,80)));return l;}
-    TextView label(String text,int sp,int color,boolean bold){TextView v=new TextView(this);v.setText(text);v.setTextSize(sp);v.setTextColor(color);v.setGravity(Gravity.START);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
+    Button action(String text,int color){Button b=new Button(this);b.setText(text);b.setTextColor(Color.WHITE);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setAllCaps(false);compact(b,46);b.setPadding(dp(8),dp(6),dp(8),dp(6));b.setBackground(round(color,14,Color.TRANSPARENT));return b;}
+    private void compact(Button b,int height){b.setMinHeight(dp(height));b.setMinimumHeight(dp(height));b.setMinWidth(0);b.setMinimumWidth(0);}
+    Button secondary(String text){Button b=action(text,CARD);b.setTextSize(14);compact(b,42);b.setBackground(round(CARD,13,Color.rgb(48,72,110)));return b;}
+    Spinner styledSpinner(String[] values){Spinner s=new Spinner(this);ArrayAdapter<String>a=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values){@Override public View getView(int position,View old,ViewGroup parent){View v=super.getView(position,old,parent);if(v instanceof TextView){TextView t=(TextView)v;t.setTextSize(14);t.setMinHeight(dp(36));t.setMinimumHeight(dp(36));t.setLayoutParams(new ViewGroup.LayoutParams(-1,dp(36)));t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);}return v;}};s.setAdapter(a);s.setBackground(round(CARD,14,Color.rgb(48,72,110)));s.setPadding(dp(4),dp(3),dp(4),dp(3));return s;}
+    LinearLayout card(){LinearLayout l=column();l.setPadding(dp(12),dp(10),dp(12),dp(10));l.setBackground(round(CARD,18,Color.rgb(28,48,80)));return l;}
+    /** تصغير موحد: العناوين الكبيرة تصغر أكثر، والنصوص الصغيرة تبقى كما هي حتى تُقرأ بوضوح. */
+    static int textSize(int sp){return sp>=30?sp-6:sp>=20?sp-3:sp>=16?sp-2:sp>=14?sp-1:sp;}
+    TextView label(String text,int sp,int color,boolean bold){TextView v=new TextView(this);v.setText(text);v.setTextSize(textSize(sp));v.setTextColor(color);v.setGravity(Gravity.START);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
     View space(int h){Space s=new Space(this);s.setLayoutParams(new LinearLayout.LayoutParams(1,dp(h)));return s;}
