@@ -11,6 +11,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.Icon;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
@@ -200,11 +202,28 @@ public final class ProcessingService extends Service {
         });
     }
 
+    private long keyframeBefore(Uri source, long atMs) throws Exception {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(this, source, null);
+            for (int i = 0; i < extractor.getTrackCount(); i++) { String mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME); if (mime != null && mime.startsWith("video/")) { extractor.selectTrack(i); extractor.seekTo(atMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC); return Math.max(0, extractor.getSampleTime() / 1000); } }
+            return 0;
+        } finally { extractor.release(); }
+    }
+
     private void trimFast(Uri source, File output, long start, long end, boolean audio) throws Exception {
-        try { new FfmpegTranscoder(this, cancelled).trimCopy(source, output, start, end, audio, this::progress); }
+        // النسخ بلا ضغط يبدأ من فريم أساسي فقط. فيديوهات كثيرة فيها فريم أساسي واحد بأولها، فكان القص يرجع لبداية الفيديو.
+        // لذلك ننسخ فقط إذا وقعت البداية على فريم أساسي، ونتأكد من مدة الناتج، وإلا نقص بدقة مع إعادة ضغط بمعدل الأصل.
+        try {
+            long gap = start - keyframeBefore(source, start);
+            if (gap > 60) throw new IllegalStateException("nearest keyframe is " + gap + " ms earlier");
+            new FfmpegTranscoder(this, cancelled).trimCopy(source, output, start, end, audio, this::progress);
+            long made = new VideoInfo(this, Uri.fromFile(output)).durationMs; if (Math.abs(made - (end - start)) > 200) throw new IllegalStateException("copy gave " + made + " ms instead of " + (end - start));
+        }
         catch (InterruptedException stopped) { throw stopped; }
-        catch (Exception unsupported) {
-            Log.w("VideoX", "copy trim failed, encoding instead", unsupported);
+        catch (Exception inexact) {
+            if (cancelled.get()) throw new InterruptedException("تم إلغاء العملية");
+            Log.i("VideoX", "encoding an exact trim: " + inexact.getMessage()); output.delete(); currentProgress = 0;
             VideoTranscoder.Options o = new VideoTranscoder.Options(); o.outputFormat = "MP4_AVC"; o.startMs = start; o.endMs = end; o.keepAudio = audio;
             video(source, output, o, 192, 0, this::progress);
         }

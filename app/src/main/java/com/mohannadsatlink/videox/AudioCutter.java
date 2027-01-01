@@ -1,6 +1,5 @@
 package com.mohannadsatlink.videox;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
@@ -8,7 +7,6 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -30,7 +28,8 @@ final class AudioCutter {
     private final Uri uri;
     private long total;
     private WaveformView wave;
-    private TextView startTime, endTime, length, expected;
+    private RangeControls range;
+    private TextView expected;
     private Button play;
     private boolean remove, playing;
     private long fadeIn, fadeOut;
@@ -44,10 +43,13 @@ final class AudioCutter {
         TextView name = a.label("♫  " + a.info.name, 15, Color.WHITE, true); name.setMaxLines(1); name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); name.setGravity(Gravity.CENTER); p.addView(name, a.matchTop(10));
 
         LinearLayout card = a.card(); card.setPadding(a.dp(8), a.dp(14), a.dp(8), a.dp(14)); p.addView(card, a.matchTop(12));
-        length = a.label("", 21, GREEN, true); length.setGravity(Gravity.CENTER); card.addView(length);
-        LinearLayout times = a.row(); times.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); startTime = time(); endTime = time();
-        times.addView(stepper("البداية", startTime, true), a.weight()); times.addView(stepper("النهاية", endTime, false), a.weightMargin()); card.addView(times, a.matchTop(10));
-        wave = new WaveformView(a, total); card.addView(wave, new LinearLayout.LayoutParams(-1, a.dp(130)));
+        range = new RangeControls(a, WaveformView.MIN_GAP, new RangeControls.Target() {
+            public long start() { return wave.start(); } public long end() { return wave.end(); } public long total() { return total; } public long length() { return resultLength(); }
+            public void set(long s, long e) { wave.setRange(s, e); }
+        });
+        card.addView(range.length()); card.addView(range.steppers(), a.matchTop(8));
+        wave = new WaveformView(a, total); card.addView(wave, new LinearLayout.LayoutParams(-1, a.dp(112)));
+        card.addView(range.steps(), a.matchTop(4));
 
         LinearLayout controls = a.row(); controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); Button back = a.secondary("−5 ث"), forward = a.secondary("+5 ث"); play = a.action("▶ استماع", MainActivity.BLUE); play.setEnabled(false); play.setAlpha(.55f);
         controls.addView(back, a.weight()); controls.addView(play, a.weightMargin()); controls.addView(forward, a.weightMargin()); card.addView(controls, a.matchTop(8));
@@ -72,7 +74,7 @@ final class AudioCutter {
         expected = a.label("", 14, GREEN, true); expected.setGravity(Gravity.CENTER); p.addView(expected, a.matchTop(14)); long[] bytes = {0};
 
         refresh = () -> {
-            startTime.setText(clock(wave.start())); endTime.setText(clock(wave.end())); length.setText(clock(resultLength())); bytes[0] = 0;
+            range.refresh(); bytes[0] = 0;
             for (int i = 0; i < formats.length; i++) if (on[i]) bytes[0] += resultLength() * ("WAV".equals(formats[i]) ? 44100 * 4L : rates[quality.getSelectedItemPosition()] * 125L) / 1000;
             fadeIn = fades[fadeInBox.getSelectedItemPosition()]; fadeOut = fades[fadeOutBox.getSelectedItemPosition()];
             expected.setText(bytes[0] == 0 ? "اختر صيغة واحدة على الأقل" : "الحجم المتوقع: " + VideoInfo.ltr("≈ " + VideoInfo.bytes(bytes[0])));
@@ -90,37 +92,6 @@ final class AudioCutter {
     }
 
     private long resultLength() { return remove ? total - (wave.end() - wave.start()) : wave.end() - wave.start(); }
-    private static String clock(long ms) { return VideoInfo.ltr(FrameMath.clock(ms)); }
-
-    // ---------- العدّادات
-
-    private TextView time() { TextView t = a.label("", 16, Color.WHITE, true); t.setGravity(Gravity.CENTER); return t; }
-
-    private View stepper(String name, TextView value, boolean isStart) {
-        LinearLayout box = a.row(); box.setGravity(Gravity.CENTER_VERTICAL); box.setBackground(a.round(Color.rgb(44, 40, 110), 12, Color.rgb(140, 65, 255)));
-        Button minus = sign("−", name + " ناقص", isStart, -1), plus = sign("+", name + " زائد", isStart, 1);
-        box.addView(minus, a.size(42, 42)); box.addView(value, new LinearLayout.LayoutParams(0, a.dp(42), 1)); box.addView(plus, a.size(42, 42));
-        value.setContentDescription(name + ". اضغط لكتابة الوقت"); value.setOnClickListener(v -> typeTime(name, isStart)); return box;
-    }
-
-    /** ضغطة = عُشر ثانية. الضغط المطوّل يكرر ثم يتسارع إلى ثانية كاملة. */
-    private Button sign(String text, String description, boolean isStart, int direction) {
-        Button b = a.chip(text, false); b.setTextSize(22); b.setBackgroundColor(Color.TRANSPARENT); b.setPadding(0, 0, 0, 0); b.setContentDescription(description); int[] count = {0};
-        Runnable[] repeat = new Runnable[1]; repeat[0] = () -> { if (!b.isAttachedToWindow()) return; count[0]++; nudge(isStart, direction * (count[0] > 12 ? 1000 : 100)); a.ui.postDelayed(repeat[0], 90); };
-        b.setOnClickListener(v -> { if (count[0] == 0) nudge(isStart, direction * 100); count[0] = 0; });
-        b.setOnTouchListener((v, e) -> { if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { count[0] = 0; a.ui.postDelayed(repeat[0], 420); } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) a.ui.removeCallbacks(repeat[0]); return false; });
-        return b;
-    }
-    private void nudge(boolean isStart, long by) { if (isStart) wave.setRange(Math.min(wave.start() + by, wave.end() - WaveformView.MIN_GAP), wave.end()); else wave.setRange(wave.start(), Math.max(wave.end() + by, wave.start() + WaveformView.MIN_GAP)); }
-
-    private void typeTime(String name, boolean isStart) {
-        EditText field = a.textField("مثال: 1:23.5"); field.setText(FrameMath.clock(isStart ? wave.start() : wave.end())); field.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        new AlertDialog.Builder(a).setTitle(name + " (دقيقة:ثانية)").setView(field).setPositiveButton("تم", (d, w) -> {
-            long ms = FrameMath.parseClock(field.getText().toString());
-            if (ms < 0 || ms > total || (isStart ? ms > wave.end() - WaveformView.MIN_GAP : ms < wave.start() + WaveformView.MIN_GAP)) { a.toast("الوقت غير صحيح. اكتبه مثل 1:23.5"); return; }
-            if (isStart) wave.setRange(ms, wave.end()); else wave.setRange(wave.start(), ms);
-        }).setNegativeButton("رجوع", null).show();
-    }
 
     // ---------- التشغيل
 

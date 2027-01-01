@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.util.AttributeSet;
@@ -23,7 +24,11 @@ final class VideoTrimBar extends View {
     private float end = 1f;
     private float playhead = 0f;
     private float minGap = .01f;
+    interface SeekListener { void onSeek(float at); }
+    private final Path arrow = new Path();
+    private SeekListener seekListener;
     private int activeHandle;
+    private float downX, lastX;
     private Listener listener;
     private List<Bitmap> thumbnails = Collections.emptyList();
 
@@ -31,11 +36,13 @@ final class VideoTrimBar extends View {
     VideoTrimBar(Context context, AttributeSet attrs) { super(context, attrs); init(); }
 
     private void init() {
-        setMinimumHeight(dp(82));
+        setMinimumHeight(dp(64));
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
 
     void setListener(Listener value) { listener = value; }
+    void setSeekListener(SeekListener value) { seekListener = value; }
+    void setRange(float from, float to) { start = clamp(from, 0f, Math.max(0f, to - minGap)); end = clamp(to, Math.min(1f, start + minGap), 1f); notifyChanged(false); }
     void setThumbnails(List<Bitmap> value) {
         recycleThumbnails();
         thumbnails = value == null ? Collections.emptyList() : new ArrayList<>(value);
@@ -60,7 +67,7 @@ final class VideoTrimBar extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float pad = dp(14), top = dp(14), bottom = getHeight() - dp(14);
+        float pad = side(), top = dp(4), bottom = getHeight() - dp(18);
         float left = pad, right = getWidth() - pad, width = Math.max(1, right - left);
         RectF track = new RectF(left, top, right, bottom);
         paint.setColor(Color.rgb(21, 35, 59));
@@ -93,52 +100,48 @@ final class VideoTrimBar extends View {
         }
 
         float sx = left + start * width, ex = left + end * width;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(4));
-        paint.setColor(Color.rgb(140, 65, 255));
-        canvas.drawRoundRect(new RectF(sx, top, ex, bottom), dp(10), dp(10), paint);
-        paint.setStyle(Paint.Style.FILL);
-
-        paint.setColor(Color.argb(145, 4, 8, 18));
+        paint.setColor(Color.argb(165, 4, 8, 18));
         canvas.drawRect(left, top, sx, bottom, paint);
         canvas.drawRect(ex, top, right, bottom, paint);
-
-        drawHandle(canvas, sx, top, bottom);
-        drawHandle(canvas, ex, top, bottom);
+        paint.setColor(Color.rgb(140, 65, 255));
+        canvas.drawRect(sx, top, ex, top + dp(2), paint); canvas.drawRect(sx, bottom - dp(2), ex, bottom, paint);
+        drawHandle(canvas, sx, true, top, bottom); drawHandle(canvas, ex, false, top, bottom);
 
         float px = left + playhead * width;
-        paint.setColor(Color.WHITE);
-        canvas.drawRect(px - dp(1), top - dp(5), px + dp(1), bottom + dp(5), paint);
+        paint.setColor(Color.WHITE); canvas.drawRect(px - dp(1), top, px + dp(1), bottom, paint); canvas.drawCircle(px, bottom + dp(9), dp(7), paint);
+        paint.setColor(Color.rgb(140, 65, 255)); canvas.drawCircle(px, bottom + dp(9), dp(3.5f), paint);
     }
 
-    private void drawHandle(Canvas canvas, float x, float top, float bottom) {
-        paint.setColor(Color.rgb(140, 65, 255));
-        canvas.drawRoundRect(new RectF(x - dp(7), top - dp(3), x + dp(7), bottom + dp(3)), dp(7), dp(7), paint);
-        paint.setColor(Color.WHITE);
-        canvas.drawRoundRect(new RectF(x - dp(1), top + dp(15), x + dp(1), bottom - dp(15)), dp(1), dp(1), paint);
+    /** المقبض خارج الجزء المحدد، فلا يغطي أول لقطة وآخر لقطة منه. */
+    private void drawHandle(Canvas canvas, float x, boolean isStart, float top, float bottom) {
+        float w = dp(20), l = isStart ? x - w : x, middle = (top + bottom) / 2, c = l + w / 2, d = isStart ? -dp(4) : dp(4);
+        paint.setColor(Color.rgb(140, 65, 255)); canvas.drawRoundRect(new RectF(l, top, l + w, bottom), dp(6), dp(6), paint);
+        arrow.reset(); arrow.moveTo(c + d, middle); arrow.lineTo(c - d, middle - dp(7)); arrow.lineTo(c - d, middle + dp(7)); arrow.close(); paint.setColor(Color.WHITE); canvas.drawPath(arrow, paint);
     }
 
+    private float side() { return dp(24); }
+
+    /** سحب المقبض يحركه بمقدار حركة الإصبع، واللمس بعيداً عنه ينقل التشغيل فقط ولا يخرب التحديد. */
     @Override public boolean onTouchEvent(MotionEvent event) {
-        float pad = dp(14), width = Math.max(1, getWidth() - pad * 2);
-        float value = clamp((event.getX() - pad) / width, 0f, 1f);
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            activeHandle = Math.abs(value - start) <= Math.abs(value - end) ? 1 : 2;
+        float pad = side(), width = Math.max(1, getWidth() - pad * 2), x = event.getX(); int masked = event.getActionMasked();
+        if (masked == MotionEvent.ACTION_DOWN) {
+            downX = lastX = x; float toStart = Math.abs(x - (pad + start * width - dp(10))), toEnd = Math.abs(x - (pad + end * width + dp(10))), reach = dp(28);
+            activeHandle = toStart <= reach && toStart <= toEnd ? 1 : toEnd <= reach ? 2 : 3;
             getParent().requestDisallowInterceptTouchEvent(true);
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN || event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            if (activeHandle == 1) start = clamp(value, 0f, Math.max(0f, end - minGap));
-            else end = clamp(value, Math.min(1f, start + minGap), 1f);
-            notifyChanged(true);
-            return true;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+        } else if (masked == MotionEvent.ACTION_MOVE) {
+            float by = (x - lastX) / width;
+            if (activeHandle == 1) { start = clamp(start + by, 0f, Math.max(0f, end - minGap)); notifyChanged(true); }
+            else if (activeHandle == 2) { end = clamp(end + by, Math.min(1f, start + minGap), 1f); notifyChanged(true); }
+            else if (Math.abs(x - downX) > dp(6)) seek((x - pad) / width);
+            lastX = x;
+        } else if (masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) {
             getParent().requestDisallowInterceptTouchEvent(false);
-            activeHandle = 0;
-            performClick();
-            return true;
+            if (masked == MotionEvent.ACTION_UP && activeHandle == 3) seek((x - pad) / width);
+            activeHandle = 0; if (masked == MotionEvent.ACTION_UP) performClick();
         }
         return true;
     }
+    private void seek(float at) { float value = clamp(at, 0f, 1f); playhead = value; invalidate(); if (seekListener != null) seekListener.onSeek(value); }
 
     @Override public boolean performClick() { super.performClick(); return true; }
 

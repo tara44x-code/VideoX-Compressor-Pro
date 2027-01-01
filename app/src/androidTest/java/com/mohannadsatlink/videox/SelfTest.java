@@ -35,12 +35,13 @@ public final class SelfTest extends Instrumentation {
         app = getTargetContext();
         Bundle result = new Bundle();
         try {
-            for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4", "long.mp4", "song.mp3"}) copy(name);
+            for (String name : new String[]{"land.mp4", "port.mp4", "silent.mp4", "hdr.mp4", "long.mp4", "song.mp3", "gop.mp4"}) copy(name);
             screen = (MainActivity) startActivitySync(new Intent().setClassName(app.getPackageName(), MainActivity.class.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             shots();
             trimBarOnAudioPage();
             userFlows();
             cutterPage();
+            trimPage();
             layoutAndAbout();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
@@ -118,7 +119,7 @@ public final class SelfTest extends Instrumentation {
         try {
             runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("song.mp3")), "قص صوت")); Thread.sleep(6000);
             WaveformView[] wave = new WaveformView[1]; runOnMainSync(() -> findWave(screen.getWindow().getDecorView(), wave)); is(wave[0] != null, "no waveform"); is(Math.abs(wave[0].filled() - 1500) < 15, "waveform buckets " + wave[0].filled());
-            runOnMainSync(() -> wave[0].setRange(5000, 9000)); tapDescribed("البداية زائد"); tapDescribed("النهاية ناقص"); is(wave[0].start() == 5100 && wave[0].end() == 8900, "stepper gave " + wave[0].start() + "-" + wave[0].end());
+            runOnMainSync(() -> wave[0].setRange(5000, 9000)); tapDescribed("البداية زائد"); tapDescribed("النهاية ناقص"); is(wave[0].start() == 6000 && wave[0].end() == 8000, "stepper gave " + wave[0].start() + "-" + wave[0].end());
             runOnMainSync(() -> wave[0].setRange(5000, 9000)); tap("استماع"); Thread.sleep(1200); is(button("إيقاف") != null, "not playing"); shot("cutter"); Thread.sleep(3800); is(button("إيقاف") == null, "did not stop at the end handle");
             long before = wave[0].start(); float density = screen.getResources().getDisplayMetrics().density, side = 26 * density, x = side + 5000f / 30000 * (wave[0].getWidth() - 2 * side) - 11 * density;
             runOnMainSync(() -> { touch(wave[0], android.view.MotionEvent.ACTION_DOWN, x); touch(wave[0], android.view.MotionEvent.ACTION_MOVE, x + 30 * density); touch(wave[0], android.view.MotionEvent.ACTION_UP, x + 30 * density); }); is(wave[0].start() > before + 1000 && wave[0].end() == 9000, "drag gave " + wave[0].start());
@@ -142,6 +143,30 @@ public final class SelfTest extends Instrumentation {
             is(p[0].getCurrentPosition() < first + 8000, "did not loop"); for (android.media.MediaPlayer.TrackInfo t : p[0].getTrackInfo()) is(t.getTrackType() != android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO, "has sound");
             runOnMainSync(() -> screen.showHome()); Thread.sleep(600); shot("home"); is(screen.aboutPlayer == null, "about player leaked"); passed++; line("PASS layout and about video");
         } catch (Throwable e) { failed++; line("FAIL layout and about video: " + e); }
+    }
+    /** المدة، وأول لقطة وآخر لقطة، وبداية الصوت: كلها من المكان المطلوب. */
+    private void exact(File f, long from, long to) throws Exception {
+        VideoInfo i = info(f); line("   asked " + (to - from) + " ms, got " + i.durationMs); near("duration", i.durationMs, to - from, 120);
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try { r.setDataSource(f.getPath()); for (long at : new long[]{100, to - from - 300}) { Bitmap b = r.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST); double expected = ((from + at) / 1000) * 10 * 255 / 219d; near("brightness at " + at, Color.green(b.getPixel(b.getWidth() / 2, b.getHeight() / 2)), expected, 9); } } finally { r.release(); }
+        if (from < 12000 && to > 12500) near("sound start", soundStart(f), 12000 - from, 150);
+    }
+    private double soundStart(File f) throws Exception {
+        File wav = new File(app.getCacheDir(), "sound.wav"); new FfmpegTranscoder(app, new java.util.concurrent.atomic.AtomicBoolean()).convertAudio(Uri.fromFile(f), wav, "WAV", 0, 44100, 0, 0, 1f, null, null, null, p -> {});
+        double[] l = loudness(wav); wav.delete(); for (int i = 0; i < l.length; i++) if (l[i] > .1) return i * 100; return -1;
+    }
+
+    /** نفس حالة المستخدم: 5 ثوانٍ من وسط فيديو مدته 20، بالعدّادات والأزرار. */
+    private void trimPage() {
+        try {
+            runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("gop.mp4")), "قص")); Thread.sleep(3000); VideoTrimBar[] bar = new VideoTrimBar[1]; runOnMainSync(() -> find(screen.getWindow().getDecorView(), bar, new android.widget.Button[2])); is(bar[0] != null, "no trim bar");
+            tap("خطوة 5"); tapDescribed("البداية زائد"); tapDescribed("البداية زائد"); tapDescribed("النهاية ناقص"); near("start", bar[0].getStart() * 20000, 10000, 15); near("end", bar[0].getEnd() * 20000, 15000, 15);
+            float density = screen.getResources().getDisplayMetrics().density, side = 24 * density, width = bar[0].getWidth() - 2 * side, x = side + .5f * width - 10 * density;
+            runOnMainSync(() -> { touch(bar[0], android.view.MotionEvent.ACTION_DOWN, side + .2f * width); touch(bar[0], android.view.MotionEvent.ACTION_UP, side + .2f * width); }); near("start after a tap elsewhere", bar[0].getStart() * 20000, 10000, 15);
+            runOnMainSync(() -> { touch(bar[0], android.view.MotionEvent.ACTION_DOWN, x); touch(bar[0], android.view.MotionEvent.ACTION_MOVE, x - .1f * width); touch(bar[0], android.view.MotionEvent.ACTION_UP, x - .1f * width); }); near("start after drag", bar[0].getStart() * 20000, 8000, 60);
+            runOnMainSync(() -> bar[0].setRange(.5f, .75f)); Thread.sleep(1500); shot("trim_new"); tap("تشغيل"); Thread.sleep(1500); is(screen.editorPosition() > 10200 && screen.editorPosition() < 14000, "preview plays at " + screen.editorPosition()); tap("إيقاف");
+            tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("gop_VideoX_")); is(files != null && files.length == 1, "no output"); exact(files[0], 10000, 15000); Thread.sleep(500); shot("trim_result"); files[0].delete(); passed++; line("PASS trim page cuts exactly 5 seconds");
+        } catch (Throwable e) { failed++; line("FAIL trim page: " + e); shotQuietly("trim_fail"); }
     }
     private void shotQuietly(String name) { try { shot(name); } catch (Exception ignored) {} }
     private static void touch(android.view.View v, int action, float x) { long now = android.os.SystemClock.uptimeMillis(); android.view.MotionEvent e = android.view.MotionEvent.obtain(now, now, action, x, 60, 0); v.dispatchTouchEvent(e); e.recycle(); }
@@ -169,7 +194,10 @@ public final class SelfTest extends Instrumentation {
     }
 
     private void newTools() throws Exception {
-        job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 2000L).putExtra("end", 5000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); is(i.durationMs >= 2800 && i.hasAudio, "duration " + i.durationMs); java.util.List<Integer> copied = sampleSizes(f); is(copied.size() > 80 && sampleSizes(input("land.mp4")).containsAll(copied), "video was re-encoded"); });
+        job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 0L).putExtra("end", 3000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); near("duration", i.durationMs, 3000, 120); java.util.List<Integer> copied = sampleSizes(f); is(copied.size() > 80 && sampleSizes(input("land.mp4")).containsAll(copied), "video was re-encoded"); });
+        long[][] ranges = {{10000, 15000}, {3000, 8000}, {15000, 20000}, {7300, 8800}};
+        for (long[] range : ranges) job("exact trim " + range[0] + "-" + range[1], new Intent().putExtra("jobKind", "trim").putExtra("input", uri("gop.mp4")).putExtra("start", range[0]).putExtra("end", range[1]), ".mp4", f -> exact(f, range[0], range[1]));
+        for (String format : new String[]{"MP3", "M4A"}) job("cut " + format + " from the same video", new Intent().putExtra("jobKind", "audio").putExtra("input", uri("gop.mp4")).putExtra("audioFormats", new String[]{format}).putExtra("total", 20000L).putExtra("start", 10000L).putExtra("end", 15000L), "." + format.toLowerCase(), f -> { near("duration", info(f).durationMs, 5000, 80); near("sound start", soundStart(f), 2000, 120); });
         job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });
         for (String format : new String[]{"MP3", "M4A"}) job("tags and cover " + format, audio("land.mp4", format).putExtra("title", "أغنية تجربة").putExtra("artist", "Artist One").putExtra("cover", "frame"), "." + format.toLowerCase(), f -> {
             media(f, 6000, null, true); MediaMetadataRetriever r = new MediaMetadataRetriever(); try { r.setDataSource(f.getPath()); is("أغنية تجربة".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)), "title " + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)); is("Artist One".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)), "artist"); is(r.getEmbeddedPicture() != null, "no cover"); } finally { r.release(); } });

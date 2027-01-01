@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
 
         toolRow(page, tool("◫", "ضغط الفيديو", "عالي • متوسط • خفيف", v -> pick(false,"ضغط")), tool("▧", "ضغط الصور", "صورة أو عدة صور", v -> pick(true,"صور")));
         toolRow(page, tool("♫", "استخراج MP3", "صوت الفيديو بعدة صيغ", v -> pick(false,"صوت")), tool("♪✂", "MP3 Cutter", "قص الأغاني ونغمات الرنين", v -> pick(false,"قص صوت")));
-        toolRow(page, tool("✂", "قص الفيديو", "فوري أو دقيق", v -> pick(false,"قص")), tool("▣", "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v -> pick(true,"دمج")));
+        toolRow(page, tool("✂", "قص الفيديو", "دقيق بالثانية", v -> pick(false,"قص")), tool("▣", "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v -> pick(true,"دمج")));
         toolRow(page, tool("⫼", "تقسيم الفيديو", "مقاطع للواتساب والستوري", v -> pick(false,"تقسيم")), tool("GIF", "تحويل إلى GIF", "صورة متحركة", v -> pick(false,"GIF")));
         toolRow(page, tool("↻", "تحويل الصيغة", "MP4 • MKV • WebM", v -> pick(false,"تحويل")), tool("≡", "ضغط دفعة", "عدة فيديوهات بالتتابع", v -> pick(true,"دفعة")));
         page.addView(tool("✦", "أدوات تعديل Pro", "تدوير • سرعة • تحسين • خصوصية", v -> pick(false,"تحرير")), match()); page.addView(space(16));
@@ -319,17 +319,16 @@ public final class MainActivity extends Activity {
         if (!trimMode) { page.addView(section(convertMode ? "جودة التحويل" : "اختر قوة الضغط")); page.addView(levels, match()); }
 
         TextView trimSection=section("نطاق القص");page.addView(trimSection);
-        LinearLayout trim=card(); TextView times=label(rangeText(0,info.durationMs),15,Color.WHITE,true); times.setGravity(Gravity.CENTER); trim.addView(times);
-        TextView trimHint=label("تظهر لقطات الفيديو هنا — اسحب المقبضين لتحديد الجزء",12,Color.rgb(151,170,205),false);trimHint.setGravity(Gravity.CENTER);trim.addView(trimHint,matchTop(5));
-        VideoTrimBar trimBar=new VideoTrimBar(this);trim.addView(trimBar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(84)));page.addView(trim);if(trimMode)page.addView(file,matchTop(8));
+        LinearLayout trim=card();VideoTrimBar trimBar=new VideoTrimBar(this);RangeControls range=trimControls(trimBar,info.durationMs);
+        trim.addView(range.length());trim.addView(range.steppers(),matchTop(6));trim.addView(trimBar,new LinearLayout.LayoutParams(-1,dp(76)));trim.addView(range.steps(),matchTop(2));page.addView(trim);if(trimMode)page.addView(file,matchTop(8));
         LinearLayout markButtons=row();markButtons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button markStart=secondary("تعيين الحالية كبداية");Button markEnd=secondary("تعيين الحالية كنهاية");markButtons.addView(markStart,weight());markButtons.addView(markEnd,weightMargin());trim.addView(markButtons,matchTop(8));
         final long[] mediaDuration={Math.max(1,info.durationMs)};trimBar.setDuration(info.durationMs);
-        trimBar.setListener((rangeStart,rangeEnd,fromUser)->{long a=(long)(mediaDuration[0]*rangeStart),b=(long)(mediaDuration[0]*rangeEnd);times.setText(rangeText(a,b));if(fromUser)seekEditor(Math.abs(editorPosition()-a)<=Math.abs(editorPosition()-b)?a:b);});
+        trimBar.setListener((rangeStart,rangeEnd,fromUser)->{range.refresh();if(fromUser){long at=editorPosition(),a=rangeMs(rangeStart,info.durationMs),b=rangeMs(rangeEnd,info.durationMs);seekEditor(Math.abs(at-a)<=Math.abs(at-b)?a:b);}});trimBar.setSeekListener(at->seekEditor(rangeMs(at,info.durationMs)));range.refresh();
         if(!trimMode){trimSection.setVisibility(View.GONE);trim.setVisibility(View.GONE);}
 
         final boolean[] playbackDragging={false};
         playback.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean fromUser){if(fromUser){seekEditor(p);playTime.setText(VideoInfo.time(p)+" من "+VideoInfo.time(mediaDuration[0]));}}public void onStartTrackingTouch(SeekBar s){playbackDragging[0]=true;}public void onStopTrackingTouch(SeekBar s){playbackDragging[0]=false;seekEditor(s.getProgress());}});
-        playPause.setEnabled(false);playPause.setAlpha(.55f);playPause.setOnClickListener(v->{if(!editorPlayerReady||editorPlayer==null)return;if(isEditorPlaying()){editorPlayer.pause();playPause.setText("▶ تشغيل");}else{long endMs=(long)(mediaDuration[0]*trimBar.getEnd());if(editorPosition()>=endMs-200)seekEditor((long)(mediaDuration[0]*trimBar.getStart()));editorPlayer.start();playPause.setText("❚❚ إيقاف");}});
+        playPause.setEnabled(false);playPause.setAlpha(.55f);playPause.setOnClickListener(v->{if(!editorPlayerReady||editorPlayer==null)return;if(trimMode&&!isEditorPlaying()){long at=editorPosition(),from=rangeMs(trimBar.getStart(),info.durationMs);if(at<from-50||at>=rangeMs(trimBar.getEnd(),info.durationMs)-150)seekEditor(from);}if(isEditorPlaying()){editorPlayer.pause();playPause.setText("▶ تشغيل");}else{long endMs=(long)(mediaDuration[0]*trimBar.getEnd());if(editorPosition()>=endMs-200)seekEditor((long)(mediaDuration[0]*trimBar.getStart()));editorPlayer.start();playPause.setText("❚❚ إيقاف");}});
         preview.setOnClickListener(v->playPause.performClick());
         rewind.setOnClickListener(v->seekEditor(Math.max(0,editorPosition()-10000L)));
         forward.setOnClickListener(v->seekEditor(Math.min(mediaDuration[0],editorPosition()+10000L)));
@@ -339,8 +338,6 @@ public final class MainActivity extends Activity {
         CheckBox audio=new CheckBox(this); audio.setText("الاحتفاظ بالصوت الأصلي"); audio.setTextColor(Color.WHITE); audio.setChecked(true); audio.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE)); page.addView(audio,matchTop(12));
         final Runnable[] refresh={()->{}};
         Spinner hdrMode=styledSpinner(VideoTranscoder.canKeepHdr()?new String[]{"تحويل إلى SDR بألوان صحيحة","الحفاظ على HDR بترميز H.265 10-bit"}:new String[]{"تحويل إلى SDR بألوان صحيحة"});
-        Spinner trimKind=styledSpinner(new String[]{"قص فوري — بلا إعادة ضغط، والجودة نفسها","قص دقيق — يبدأ من اللحظة المضبوطة"});
-        if(trimMode){if(!FfmpegTranscoder.available())trimKind.setSelection(1);page.addView(section("طريقة القص"));page.addView(trimKind);page.addView(label("القص الفوري ينتهي بثوانٍ، لكنه قد يبدأ قبل اللحظة المختارة بقليل. إذا تريد بداية مضبوطة اختر الدقيق.",12,Color.rgb(151,170,205),false),matchTop(6));}
         if(info.hdr){page.addView(section("هذا الفيديو HDR"));page.addView(hdrMode);if(!VideoTranscoder.canKeepHdr())page.addView(label("هاتفك لا يعلن دعم ترميز HDR، لذلك يتوفر التحويل إلى SDR فقط.",12,Color.rgb(151,170,205),false),matchTop(6));}
         LinearLayout adv=column();adv.setVisibility(convertMode?View.VISIBLE:View.GONE);
         if(!trimMode){Button toggle=secondary(convertMode?"إعدادات الصيغة ▴":"إعدادات متقدمة ▾");toggle.setOnClickListener(v->{boolean open=adv.getVisibility()!=View.VISIBLE;adv.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText((convertMode?"إعدادات الصيغة ":"إعدادات متقدمة ")+(open?"▴":"▾"));});page.addView(toggle,matchTop(14));page.addView(adv,matchTop(10));}
@@ -376,8 +373,8 @@ public final class MainActivity extends Activity {
         refresh[0].run();
         boolean[] previewOnly={false};
         Button go=action(trimMode?"✂ بدء القص":convertMode?"↻ بدء التحويل":"◫ ابدأ الضغط",VIOLET);go.setOnClickListener(v->{
-            long a=(long)(info.durationMs*trimBar.getStart()),b=(long)(info.durationMs*trimBar.getEnd());boolean keepHdr=info.hdr&&hdrMode.getSelectedItemPosition()==1;
-            if(trimMode&&trimKind.getSelectedItemPosition()==0){resultOffset=a;startJob(new Intent().putExtra("jobKind","trim").putExtra("input",selectedUri.toString()).putExtra("output",newOutput("_VideoX_",".mp4")).putExtra("start",a).putExtra("end",b).putExtra("audio",audio.isChecked()).putExtra("expected",info.size),"جاري القص الفوري…");return;}
+            long a=rangeMs(trimBar.getStart(),info.durationMs),b=rangeMs(trimBar.getEnd(),info.durationMs);boolean keepHdr=info.hdr&&hdrMode.getSelectedItemPosition()==1;
+            if(trimMode&&!info.hdr){resultOffset=a;startJob(new Intent().putExtra("jobKind","trim").putExtra("input",selectedUri.toString()).putExtra("output",newOutput("_VideoX_",".mp4")).putExtra("start",a).putExtra("end",b).putExtra("audio",audio.isChecked()).putExtra("expected",info.size),"جاري قص الفيديو…");return;}
             if(trimMode){previewNext=false;VideoJob job=new VideoJob();job.expectedBytes=info.size;job.ratio=1f;startTranscode(job,a,b,audio.isChecked(),aspects[0],keepHdr?"MP4_HEVC":"MP4_AVC",192,0,keepHdr);return;}
             Double typed=parseTargetMb(targetMb);if(typed!=null&&(typed.isNaN()||typed<=0)){toast("اكتب حجماً صحيحاً أكبر من صفر");return;}
             int kbps=videoAudioBitrateValues[videoAudioBitrate.getSelectedItemPosition()];
@@ -393,7 +390,7 @@ public final class MainActivity extends Activity {
         int thumbnailGeneration=editorGeneration;
         if(trimMode)loadTrimThumbnails(trimBar,selectedUri,info.durationMs,thumbnailGeneration);
         editorPreview=preview;
-        Runnable openPlayer=()->{if(editorPreview!=preview||!preview.isAvailable()||editorPlayer!=null)return;try{editorSurface=new Surface(preview.getSurfaceTexture());MediaPlayer mp=new MediaPlayer();editorPlayer=mp;mp.setDataSource(this,selectedUri);mp.setSurface(editorSurface);mp.setScreenOnWhilePlaying(true);mp.setOnVideoSizeChangedListener((player,w,h)->fitPreview(preview,w,h));mp.setOnPreparedListener(player->{if(editorPlayer!=player||editorPreview!=preview)return;editorPlayerReady=true;int duration=player.getDuration()>0?player.getDuration():(int)Math.min(Integer.MAX_VALUE,info.durationMs);mediaDuration[0]=Math.max(1,duration);playback.setMax((int)mediaDuration[0]);playTime.setText("00:00 من "+VideoInfo.time(mediaDuration[0]));times.setText(rangeText((long)(mediaDuration[0]*trimBar.getStart()),(long)(mediaDuration[0]*trimBar.getEnd())));previewStatus.setVisibility(View.GONE);playPause.setEnabled(true);playPause.setAlpha(1f);player.seekTo(1,MediaPlayer.SEEK_CLOSEST);playerTicker=new Runnable(){@Override public void run(){if(editorPreview!=preview||editorPlayer!=player)return;int current=editorPosition();long rangeEnd=(long)(mediaDuration[0]*trimBar.getEnd());if(isEditorPlaying()&&current>=rangeEnd){player.pause();seekEditor(rangeEnd);playPause.setText("▶ تشغيل");current=(int)rangeEnd;}if(!playbackDragging[0])playback.setProgress(Math.min(playback.getMax(),current));trimBar.setPlayhead(current/(float)Math.max(1,mediaDuration[0]));playTime.setText(VideoInfo.time(current)+" من "+VideoInfo.time(mediaDuration[0]));ui.postDelayed(this,250);}};ui.post(playerTicker);});mp.setOnCompletionListener(player->playPause.setText("▶ تشغيل"));mp.setOnErrorListener((player,what,extra)->{editorPlayerReady=false;playPause.setEnabled(false);playPause.setAlpha(.55f);previewStatus.setText("تعذر عرض المعاينة بسبب ترميز الفيديو في هذا الجهاز. يمكنك متابعة الضغط أو التحويل.");previewStatus.setTextColor(Color.rgb(255,170,80));return true;});mp.prepareAsync();}catch(Exception e){previewStatus.setText("تعذر فتح معاينة الفيديو: "+clean(e));previewStatus.setTextColor(Color.rgb(255,170,80));}};
+        Runnable openPlayer=()->{if(editorPreview!=preview||!preview.isAvailable()||editorPlayer!=null)return;try{editorSurface=new Surface(preview.getSurfaceTexture());MediaPlayer mp=new MediaPlayer();editorPlayer=mp;mp.setDataSource(this,selectedUri);mp.setSurface(editorSurface);mp.setScreenOnWhilePlaying(true);mp.setOnVideoSizeChangedListener((player,w,h)->fitPreview(preview,w,h));mp.setOnPreparedListener(player->{if(editorPlayer!=player||editorPreview!=preview)return;editorPlayerReady=true;int duration=player.getDuration()>0?player.getDuration():(int)Math.min(Integer.MAX_VALUE,info.durationMs);mediaDuration[0]=Math.max(1,duration);playback.setMax((int)mediaDuration[0]);playTime.setText("00:00 من "+VideoInfo.time(mediaDuration[0]));range.refresh();previewStatus.setVisibility(View.GONE);playPause.setEnabled(true);playPause.setAlpha(1f);player.seekTo(1,MediaPlayer.SEEK_CLOSEST);playerTicker=new Runnable(){@Override public void run(){if(editorPreview!=preview||editorPlayer!=player)return;int current=editorPosition();long rangeEnd=(long)(mediaDuration[0]*trimBar.getEnd());if(isEditorPlaying()&&current>=rangeEnd){player.pause();seekEditor(rangeEnd);playPause.setText("▶ تشغيل");current=(int)rangeEnd;}if(!playbackDragging[0])playback.setProgress(Math.min(playback.getMax(),current));trimBar.setPlayhead(current/(float)Math.max(1,mediaDuration[0]));playTime.setText(VideoInfo.time(current)+" من "+VideoInfo.time(mediaDuration[0]));ui.postDelayed(this,250);}};ui.post(playerTicker);});mp.setOnCompletionListener(player->playPause.setText("▶ تشغيل"));mp.setOnErrorListener((player,what,extra)->{editorPlayerReady=false;playPause.setEnabled(false);playPause.setAlpha(.55f);previewStatus.setText("تعذر عرض المعاينة بسبب ترميز الفيديو في هذا الجهاز. يمكنك متابعة الضغط أو التحويل.");previewStatus.setTextColor(Color.rgb(255,170,80));return true;});mp.prepareAsync();}catch(Exception e){previewStatus.setText("تعذر فتح معاينة الفيديو: "+clean(e));previewStatus.setTextColor(Color.rgb(255,170,80));}};
         preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){public void onSurfaceTextureAvailable(SurfaceTexture surface,int width,int height){openPlayer.run();}public void onSurfaceTextureSizeChanged(SurfaceTexture surface,int width,int height){}public boolean onSurfaceTextureDestroyed(SurfaceTexture surface){stopPlayerTicker();return true;}public void onSurfaceTextureUpdated(SurfaceTexture surface){}});
         if(preview.isAvailable())openPlayer.run();
     }
@@ -415,12 +412,20 @@ public final class MainActivity extends Activity {
     }
     interface Position { void changed(int position); }
     android.widget.AdapterView.OnItemSelectedListener selected(Position action){return new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> a,View v,int position,long id){action.changed(position);}public void onNothingSelected(android.widget.AdapterView<?> a){}};}
-    private static String rangeText(long startMs,long endMs){return VideoInfo.ltr(VideoInfo.timePrecise(startMs)+"  —  "+VideoInfo.timePrecise(endMs));}
+    static long rangeMs(float part,long duration){return part>=1f?duration:Math.round(part*(double)duration);}
+    /** يربط العدّادات بشريط اللقطات، وينقل المعاينة إلى الطرف الذي تغيّر. */
+    RangeControls trimControls(VideoTrimBar bar,long duration){
+        long total=Math.max(1,duration);
+        return new RangeControls(this,500,new RangeControls.Target(){
+            public long start(){return rangeMs(bar.getStart(),total);}public long end(){return rangeMs(bar.getEnd(),total);}public long total(){return total;}public long length(){return end()-start();}
+            public void set(long from,long to){boolean first=from!=start();bar.setRange(from/(float)total,to>=total?1f:to/(float)total);seekEditor(first?from:to);}
+        });
+    }
 
     /** شريط القص نفسه الموجود في شاشة القص، مع مشغل يُسمعك الجزء المحدد فقط. */
     final class TrimPanel {
         final VideoTrimBar bar=new VideoTrimBar(MainActivity.this);
-        final TextView times=label("",15,Color.WHITE,true),status=label("اسحب المقبضين لتحديد الجزء",12,Color.rgb(151,170,205),false);
+        final TextView status=label("",12,Color.rgb(255,170,80),false); final RangeControls range=trimControls(bar,info.durationMs);
         final Button play; final String playText;
         final long duration=Math.max(1,info.durationMs);
         Runnable changed=()->{};
@@ -442,8 +447,8 @@ public final class MainActivity extends Activity {
             this.playText=playText;play=action(playText,BLUE);
             FrameLayout frame=new FrameLayout(MainActivity.this);frame.setBackgroundColor(Color.BLACK);frame.addView(screen,new FrameLayout.LayoutParams(-1,-1));page.addView(frame,new LinearLayout.LayoutParams(-1,previewHeight()));page.addView(space(10));
             screen.setOnClickListener(v->toggle());
-            LinearLayout box=card();times.setGravity(Gravity.CENTER);box.addView(times);status.setGravity(Gravity.CENTER);box.addView(status,matchTop(5));
-            bar.setDuration(duration);box.addView(bar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(84)));
+            LinearLayout box=card();box.addView(range.length());box.addView(range.steppers(),matchTop(6));status.setGravity(Gravity.CENTER);status.setVisibility(View.GONE);
+            bar.setDuration(duration);box.addView(bar,new LinearLayout.LayoutParams(-1,dp(76)));box.addView(range.steps(),matchTop(2));box.addView(status,matchTop(5));bar.setSeekListener(at->seekEditor(rangeMs(at,duration)));
             LinearLayout controls=row();controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button back=secondary("−10 ث"),forward=secondary("+10 ث");
             controls.addView(back,weight());controls.addView(play,weightMargin());controls.addView(forward,weightMargin());box.addView(controls,matchTop(8));
             LinearLayout marks=row();marks.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);Button markStart=secondary("تعيين الحالية كبداية"),markEnd=secondary("تعيين الحالية كنهاية");
@@ -454,10 +459,10 @@ public final class MainActivity extends Activity {
             markStart.setOnClickListener(v->{if(editorPlayerReady)bar.setStart(editorPosition()/(float)duration);});markEnd.setOnClickListener(v->{if(editorPlayerReady)bar.setEnd(editorPosition()/(float)duration);});
             show();
         }
-        long startMs(){return (long)(duration*(double)bar.getStart());}
-        long endMs(){return bar.getEnd()>=1f?duration:(long)(duration*(double)bar.getEnd());}
+        long startMs(){return rangeMs(bar.getStart(),duration);}
+        long endMs(){return rangeMs(bar.getEnd(),duration);}
         long length(){return Math.max(1,endMs()-startMs());}
-        private void show(){times.setText(rangeText(startMs(),endMs()));changed.run();}
+        private void show(){range.refresh();changed.run();}
         private void toggle(){
             if(!editorPlayerReady||editorPlayer==null)return;
             if(isEditorPlaying()){editorPlayer.pause();return;}
@@ -472,9 +477,9 @@ public final class MainActivity extends Activity {
                 attach(player);player.setOnVideoSizeChangedListener((sized,w,h)->{videoWidth=w;videoHeight=h;fit();});
                 player.setOnPreparedListener(ready->{if(editorPlayer!=ready)return;editorPlayerReady=true;applySound();seekEditor(Math.max(1,startMs()));play.setEnabled(true);play.setAlpha(1f);
                     playerTicker=new Runnable(){@Override public void run(){if(editorPlayer!=ready)return;int at=editorPosition();boolean on=isEditorPlaying();if(on&&at>=endMs()){ready.pause();on=false;}bar.setPlayhead(at/(float)duration);play.setText(on?"❚❚ إيقاف":playText);ui.postDelayed(this,100);}};ui.post(playerTicker);});
-                player.setOnErrorListener((failed,what,extra)->{editorPlayerReady=false;play.setEnabled(false);play.setAlpha(.55f);status.setText("تعذر التشغيل في هذا الجهاز، لكن القص والتحويل يعملان");return true;});
+                player.setOnErrorListener((failed,what,extra)->{editorPlayerReady=false;play.setEnabled(false);play.setAlpha(.55f);status.setVisibility(View.VISIBLE);status.setText("تعذر التشغيل في هذا الجهاز، لكن القص والتحويل يعملان");return true;});
                 player.prepareAsync();
-            }catch(Exception e){status.setText("تعذر التشغيل: "+clean(e));}
+            }catch(Exception e){status.setVisibility(View.VISIBLE);status.setText("تعذر التشغيل: "+clean(e));}
         }
     }
 
@@ -574,7 +579,8 @@ public final class MainActivity extends Activity {
     private void showProgress(String message){homeScreen=false;processing=true;localProgressStarted=System.currentTimeMillis();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);LinearLayout p=column();p.setPadding(dp(28),dp(70),dp(28),dp(28));p.setGravity(Gravity.CENTER_HORIZONTAL);ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.app_icon);p.addView(icon,size(110,110));p.addView(label(message,23,Color.WHITE,true),matchTop(25));p.addView(label("يمكنك الخروج وسيستمر العمل في الخلفية",14,Color.rgb(155,174,205),false),matchTop(8));progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(VIOLET));p.addView(progress,matchTop(35));progressText=label("0%",34,Color.WHITE,true);progressText.setGravity(Gravity.CENTER);p.addView(progressText,matchTop(12));etaText=label("جاري حساب الوقت المتبقي…",14,Color.rgb(151,170,205),false);etaText.setGravity(Gravity.CENTER);p.addView(etaText,matchTop(6));Button cancel=secondary("إلغاء العملية");cancel.setOnClickListener(v->{startService(new Intent(this,ProcessingService.class).setAction(ProcessingService.ACTION_CANCEL));cancel.setEnabled(false);cancel.setText("جاري الإلغاء…");});p.addView(cancel,matchTop(30));setPage(p);}
     private void updateProgress(int value){if(progress!=null){progress.setProgress(value);progressText.setText(value+"%");long started=ProcessingService.running&&ProcessingService.startedAt>0?ProcessingService.startedAt:localProgressStarted;if(etaText!=null&&value>=2&&value<100){long elapsed=Math.max(1,System.currentTimeMillis()-started);long remaining=elapsed*(100-value)/value;etaText.setText("الوقت المتبقي تقريباً: "+VideoInfo.time(remaining));}else if(etaText!=null&&value>=100)etaText.setText("اكتملت العملية");}}
 
-    private void showResult(File output,long original){homeScreen=false;processing=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);LinearLayout p=page();p.setGravity(Gravity.CENTER_HORIZONTAL);p.addView(titleBar("اكتملت العملية",this::showHome));boolean comparable=info!=null&&selectedUri!=null&&("ضغط".equals(pendingMode)||"تحويل".equals(pendingMode));if(comparable){p.addView(space(12));screens.compare(p,selectedUri,output,resultOffset);}TextView done=label("✓ تم تجهيز الفيديو",24,Color.WHITE,true);done.setGravity(Gravity.CENTER);p.addView(done,matchTop(14));LinearLayout card=card();card.addView(label(output.getName(),16,Color.WHITE,true));card.addView(label("الحجم النهائي: "+VideoInfo.ltr(VideoInfo.bytes(output.length())),15,Color.rgb(64,221,126),true),matchTop(8));if(original>0)card.addView(label("الحجم الأصلي: "+VideoInfo.ltr(VideoInfo.bytes(original))+"  •  التوفير: "+VideoInfo.ltr(saving(original,output.length())),13,Color.LTGRAY,false),matchTop(5));p.addView(card,matchTop(24));Button play=action("▶  تشغيل الفيديو",BLUE);play.setOnClickListener(v->open(output));p.addView(play,matchTop(18));Button gallery=action("حفظ في معرض الجهاز",VIOLET);gallery.setOnClickListener(v->export(output));p.addView(gallery,matchTop(10));Button share=secondary("مشاركة الفيديو");share.setOnClickListener(v->share(output));p.addView(share,matchTop(10));Button another=secondary("معالجة فيديو آخر");another.setOnClickListener(v->showHome());p.addView(another,matchTop(10));setPage(p);}
+    private String durationOf(File file){android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();try{r.setDataSource(this,Uri.fromFile(file));String ms=r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);return ms==null?"":VideoInfo.ltr(FrameMath.clock(Long.parseLong(ms)));}catch(Exception e){return "";}finally{try{r.release();}catch(Exception ignored){}}}
+    private void showResult(File output,long original){homeScreen=false;processing=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);LinearLayout p=page();p.setGravity(Gravity.CENTER_HORIZONTAL);p.addView(titleBar("اكتملت العملية",this::showHome));boolean comparable=info!=null&&selectedUri!=null&&("ضغط".equals(pendingMode)||"تحويل".equals(pendingMode));if(comparable){p.addView(space(12));screens.compare(p,selectedUri,output,resultOffset);}TextView done=label("✓ تم تجهيز الفيديو",24,Color.WHITE,true);done.setGravity(Gravity.CENTER);p.addView(done,matchTop(14));LinearLayout card=card();card.addView(label(output.getName(),16,Color.WHITE,true));card.addView(label("الحجم النهائي: "+VideoInfo.ltr(VideoInfo.bytes(output.length())),15,Color.rgb(64,221,126),true),matchTop(8));String made=durationOf(output);if(!made.isEmpty())card.addView(label("المدة: "+made,15,Color.WHITE,true),matchTop(5));if(original>0)card.addView(label("الحجم الأصلي: "+VideoInfo.ltr(VideoInfo.bytes(original))+"  •  التوفير: "+VideoInfo.ltr(saving(original,output.length())),13,Color.LTGRAY,false),matchTop(5));p.addView(card,matchTop(24));Button play=action("▶  تشغيل الفيديو",BLUE);play.setOnClickListener(v->open(output));p.addView(play,matchTop(18));Button gallery=action("حفظ في معرض الجهاز",VIOLET);gallery.setOnClickListener(v->export(output));p.addView(gallery,matchTop(10));Button share=secondary("مشاركة الفيديو");share.setOnClickListener(v->share(output));p.addView(share,matchTop(10));Button another=secondary("معالجة فيديو آخر");another.setOnClickListener(v->showHome());p.addView(another,matchTop(10));setPage(p);}
 
     String saving(long a,long b){if(a<=0)return "—";return b>a?"لا يوجد — الناتج أكبر من الأصل":Math.round(100-b*100d/a)+"%";}
 
