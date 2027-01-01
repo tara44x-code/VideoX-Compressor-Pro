@@ -120,49 +120,57 @@ public final class MainActivity extends Activity {
     }
 
     void showHome() {
-        homeScreen = true; processing = false;
-        pendingMode = "ضغط";
-        LinearLayout page = page();
-        LinearLayout header = row();
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon = new ImageView(this); icon.setImageResource(com.mohannadsatlink.videox.R.drawable.app_icon);
-        header.addView(icon, size(58,58));
-        LinearLayout names = column(); names.setPaddingRelative(dp(10),0,0,0);
-        LinearLayout brandLine=row();brandLine.setGravity(Gravity.CENTER_VERTICAL);
-        brandLine.addView(new NeonText(this,"VideoX Compressor",20,false));
-        LinearLayout.LayoutParams proParams=new LinearLayout.LayoutParams(-2,-2);proParams.setMarginStart(dp(7));brandLine.addView(new NeonText(this,"PRO",12,true),proParams);names.addView(brandLine);
-        TextView developer=label("المطور: مهند سات لنك",13,Color.rgb(150,170,205),false);developer.setSingleLine(true);names.addView(developer);
-        header.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        page.addView(header);
-        page.addView(space(14));
+        homeScreen = true; processing = false; pendingMode = "ضغط"; float density = getResources().getDisplayMetrics().density;
+        LinearLayout page = page(); page.setBackground(NeonFrame.page(density));
+        LinearLayout brand = row(); brand.setGravity(Gravity.CENTER); ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.app_icon); brand.addView(icon, size(50, 50));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2); gap.setMarginStart(dp(10)); brand.addView(new NeonText(this, "VideoX Compressor", 21, false), gap);
+        LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(-2, -2); badge.setMarginStart(dp(9)); brand.addView(new NeonText(this, "PRO", 13, true), badge); page.addView(brand, match());
+        LinearLayout maker = row(); maker.setGravity(Gravity.CENTER); maker.addView(glow(), new LinearLayout.LayoutParams(dp(54), dp(6))); TextView developer = label("المطور: مهند سات لنك", 13, Color.rgb(176, 190, 235), false); developer.setPadding(dp(10), 0, dp(10), 0); maker.addView(developer); maker.addView(glow(), new LinearLayout.LayoutParams(dp(54), dp(6))); page.addView(maker, matchTop(2));
+        TextView hero = label("ضغط قوي مع الحفاظ على نقاوة الفيديو", 20, Color.WHITE, true); hero.setGravity(Gravity.CENTER); page.addView(hero, matchTop(12));
+        TextView sub = label("كل المعالجة تتم داخل جهازك بدون رفع الفيديو", 13, Color.rgb(165, 178, 228), false); sub.setGravity(Gravity.CENTER); page.addView(sub, matchTop(3));
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(dp(190), dp(8)); under.gravity = Gravity.CENTER_HORIZONTAL; under.topMargin = dp(7); under.bottomMargin = dp(9); page.addView(glow(), under);
 
-        TextView hero = label("ضغط قوي مع الحفاظ على نقاوة الفيديو", 20, Color.WHITE, true);
-        hero.setGravity(Gravity.CENTER); page.addView(hero);
-        TextView sub = label("كل المعالجة تتم داخل جهازك بدون رفع الفيديو", 14, Color.rgb(151,170,205), false);
-        sub.setGravity(Gravity.CENTER); page.addView(sub);
-        page.addView(space(14));
+        int c = NeonFrame.CYAN, b = NeonFrame.BLUE, v = NeonFrame.VIOLET, k = NeonFrame.PINK, t = NeonFrame.TEAL;
+        toolRow(page, tool(R.drawable.home_video, "ضغط الفيديو", "عالي • متوسط • خفيف", v, c, x -> pick(false, "ضغط")), tool(R.drawable.home_photos, "ضغط الصور", "صورة أو عدة صور", c, t, x -> pick(true, "صور")));
+        toolRow(page, tool(R.drawable.home_mp3, "استخراج MP3", "صوت الفيديو بعدة صيغ", v, b, x -> pick(false, "صوت")), tool(R.drawable.home_cutter, "MP3 Cutter", "قص الأغاني ونغمات الرنين", k, v, x -> pick(false, "قص صوت")));
+        toolRow(page, tool(R.drawable.home_trim, "قص الفيديو", "دقيق بالثانية", c, b, x -> pick(false, "قص")), tool(R.drawable.home_merge, "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v, t, x -> pick(true, "دمج")));
+        toolRow(page, tool(R.drawable.home_split, "تقسيم الفيديو", "مقاطع للواتساب والستوري", b, c, x -> pick(false, "تقسيم")), tool(R.drawable.home_gif, "تحويل إلى GIF", "صورة متحركة", k, c, x -> pick(false, "GIF")));
+        toolRow(page, tool(R.drawable.home_convert, "تحويل الصيغة", VideoInfo.ltr("MP4 • MKV • WebM"), c, k, x -> pick(false, "تحويل")), tool(R.drawable.home_batch, "ضغط دفعة", "عدة فيديوهات بالتتابع", v, b, x -> pick(true, "دفعة")));
 
-        toolRow(page, tool("◫", "ضغط الفيديو", "عالي • متوسط • خفيف", v -> pick(false,"ضغط")), tool("▧", "ضغط الصور", "صورة أو عدة صور", v -> pick(true,"صور")));
-        toolRow(page, tool("♫", "استخراج MP3", "صوت الفيديو بعدة صيغ", v -> pick(false,"صوت")), tool("♪✂", "MP3 Cutter", "قص الأغاني ونغمات الرنين", v -> pick(false,"قص صوت")));
-        toolRow(page, tool("✂", "قص الفيديو", "دقيق بالثانية", v -> pick(false,"قص")), tool("▣", "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v -> pick(true,"دمج")));
-        toolRow(page, tool("⫼", "تقسيم الفيديو", "مقاطع للواتساب والستوري", v -> pick(false,"تقسيم")), tool("GIF", "تحويل إلى GIF", "صورة متحركة", v -> pick(false,"GIF")));
-        toolRow(page, tool("↻", "تحويل الصيغة", "MP4 • MKV • WebM", v -> pick(false,"تحويل")), tool("≡", "ضغط دفعة", "عدة فيديوهات بالتتابع", v -> pick(true,"دفعة")));
-        page.addView(tool("✦", "أدوات تعديل Pro", "تدوير • سرعة • تحسين • خصوصية", v -> pick(false,"تحرير")), match()); page.addView(space(16));
-        Button library = action("فيديوهاتي حسب الحجم", BLUE); library.setOnClickListener(v -> screens.library()); page.addView(library, match());
-        Button files = secondary("ملفاتي"); files.setOnClickListener(v -> screens.files()); page.addView(files, matchTop(10));
-        Button settings = secondary("الإعدادات ومعلومات التطبيق"); settings.setOnClickListener(v -> { homeScreen=false; showSettings(); }); page.addView(settings, matchTop(10));
+        int tall = homeCardHeight(); LinearLayout pro = banner(R.drawable.home_pro, "أدوات تعديل Pro", "تدوير • سرعة • تحسين • خصوصية", Math.round(tall * .84f), NeonFrame.wide(c, k, density), x -> pick(false, "تحرير")); page.addView(pro, new LinearLayout.LayoutParams(-1, Math.round(tall * 1.12f)));
+        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, Math.round(tall * .78f)); below.topMargin = dp(9); page.addView(banner(R.drawable.home_library, "فيديوهاتي حسب الحجم", "", Math.round(tall * .52f), NeonFrame.pill(density), x -> screens.library()), below);
+        LinearLayout last = row(); last.addView(small("ملفاتي", v, c, x -> screens.files()), weight()); last.addView(small("الإعدادات", c, v, x -> { homeScreen = false; showSettings(); }), weightMargin()); page.addView(last, matchTop(9));
         setPage(page);
     }
 
-    private void toolRow(LinearLayout page, View first, View second) { LinearLayout r = row(); r.addView(first, weight()); r.addView(second, weightMargin()); page.addView(r); page.addView(space(9)); }
+    /** فتح الهاتف القابل للطي أو تغيير حجم النافذة: تُعاد الشاشة الرئيسية بالمقاس الجديد. */
+    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (homeScreen && root != null) showHome(); }
 
-    private View tool(String glyph, String title, String subtitle, View.OnClickListener click) {
-        LinearLayout box = card(); box.setGravity(Gravity.CENTER); box.setMinimumHeight(dp(98)); box.setPadding(dp(8),dp(8),dp(8),dp(8)); box.setOnClickListener(click); box.setClickable(true);
-        TextView g = label(glyph, 34, Color.rgb(96,175,255), true); g.setGravity(Gravity.CENTER); box.addView(g);
-        TextView t = label(title, 17, Color.WHITE, true); t.setGravity(Gravity.CENTER); box.addView(t,matchTop(3));
-        TextView s = label(subtitle, 13, Color.rgb(170,188,218), false); s.setGravity(Gravity.CENTER); box.addView(s,matchTop(4));
+    private View glow() { View line = new View(this); line.setBackground(NeonFrame.line(getResources().getDisplayMetrics().density)); return line; }
+    private android.graphics.drawable.Drawable touch(NeonFrame frame) { return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(70, 150, 200, 255)), frame, null); }
+    private int homeCardWidth() { return (getResources().getDisplayMetrics().widthPixels - dp(28) - dp(9)) / 2; }
+    private int homeCardHeight() { return Math.max(dp(76), Math.min(dp(118), Math.round(homeCardWidth() * .385f))); }
+    /** حجم خط يتبع عرض البطاقة، بين حد أدنى مقروء وحد أعلى معقول. */
+    private TextView scaled(String text, float part, int least, int most, int color, boolean bold) { TextView t = label(text, 12, color, bold); t.setGravity(Gravity.CENTER); t.setTextSize(Math.max(least, Math.min(most, homeCardWidth() / getResources().getDisplayMetrics().density * part))); return t; }
+
+    private void toolRow(LinearLayout page, View first, View second) {
+        LinearLayout r = row(); LinearLayout.LayoutParams other = new LinearLayout.LayoutParams(0, -1, 1); other.setMarginStart(dp(9)); r.addView(first, new LinearLayout.LayoutParams(0, -1, 1)); r.addView(second, other); page.addView(r, match()); page.addView(space(8));
+    }
+
+    private View tool(int image, String title, String subtitle, int first, int second, View.OnClickListener click) {
+        LinearLayout box = row(); box.setGravity(Gravity.CENTER_VERTICAL); box.setMinimumHeight(homeCardHeight()); box.setPadding(dp(9), dp(7), dp(9), dp(7)); box.setBackground(touch(NeonFrame.card(first, second, getResources().getDisplayMetrics().density))); box.setOnClickListener(click); box.setContentDescription(title + ". " + subtitle);
+        ImageView icon = new ImageView(this); icon.setImageResource(image); icon.setScaleType(ImageView.ScaleType.FIT_CENTER); int side = Math.min(Math.round(homeCardWidth() * .33f), Math.round(homeCardHeight() * .82f)); box.addView(icon, new LinearLayout.LayoutParams(side, side));
+        LinearLayout text = column(); text.setGravity(Gravity.CENTER); text.addView(scaled(title, .074f, 14, 21, Color.WHITE, true), match()); text.addView(scaled(subtitle, .052f, 12, 15, Color.rgb(176, 190, 240), false), matchTop(3)); box.addView(text, weight());
         return box;
     }
+
+    private LinearLayout banner(int image, String title, String subtitle, int side, NeonFrame frame, View.OnClickListener click) {
+        LinearLayout box = row(); box.setGravity(Gravity.CENTER); box.setPadding(dp(14), 0, dp(14), 0); box.setBackground(touch(frame)); box.setOnClickListener(click); box.setContentDescription(title + (subtitle.isEmpty() ? "" : ". " + subtitle));
+        LinearLayout text = column(); text.setGravity(Gravity.CENTER); text.addView(scaled(title, .088f, 17, 25, Color.WHITE, true), match()); if (!subtitle.isEmpty()) text.addView(scaled(subtitle, .058f, 12, 17, Color.rgb(190, 196, 245), false), matchTop(4)); box.addView(text, new LinearLayout.LayoutParams(-2, -2));
+        ImageView icon = new ImageView(this); icon.setImageResource(image); icon.setScaleType(ImageView.ScaleType.FIT_CENTER); LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(side, side); place.setMarginStart(dp(20)); box.addView(icon, place); return box;
+    }
+
+    private View small(String title, int first, int second, View.OnClickListener click) { TextView t = scaled(title, .07f, 14, 18, Color.WHITE, true); t.setMinHeight(dp(48)); t.setBackground(touch(NeonFrame.card(first, second, getResources().getDisplayMetrics().density))); t.setOnClickListener(click); return t; }
 
     private void pick(boolean many, String mode) {
         pendingMode = mode;

@@ -42,6 +42,7 @@ public final class SelfTest extends Instrumentation {
             userFlows();
             cutterPage();
             trimPage();
+            homePage();
             layoutAndAbout();
             all();
         } catch (Throwable e) { failed++; line("CRASH " + Log.getStackTraceString(e)); }
@@ -168,6 +169,23 @@ public final class SelfTest extends Instrumentation {
             tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("gop_VideoX_")); is(files != null && files.length == 1, "no output"); exact(files[0], 10000, 15000); Thread.sleep(500); shot("trim_result"); files[0].delete(); passed++; line("PASS trim page cuts exactly 5 seconds");
         } catch (Throwable e) { failed++; line("FAIL trim page: " + e); shotQuietly("trim_fail"); }
     }
+    /** كل بطاقات الرئيسية ظاهرة ونصوصها غير مقطوعة، على هاتف عادي وعلى شاشة عريضة. */
+    private void homePage() {
+        String[] names = {"ضغط الفيديو", "ضغط الصور", "استخراج MP3", "MP3 Cutter", "قص الفيديو", "دمج الفيديوهات", "تقسيم الفيديو", "تحويل إلى GIF", "تحويل الصيغة", "ضغط دفعة", "أدوات تعديل Pro", "فيديوهاتي حسب الحجم", "ملفاتي", "الإعدادات"};
+        try {
+            for (String size : new String[]{"1080x2400 420", "1504x2400 360", "720x1280 320"}) {
+                shell("wm size " + size.split(" ")[0]); shell("wm density " + size.split(" ")[1]); Thread.sleep(3500); runOnMainSync(() -> screen.showHome()); Thread.sleep(1200);
+                for (String name : names) {
+                    ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(found, name, android.view.View.FIND_VIEWS_WITH_TEXT)); is(!found.isEmpty(), size + ": missing " + name);
+                    android.widget.TextView text = (android.widget.TextView) found.get(0); is(text.getLineCount() <= 2 && text.getLayout().getHeight() <= text.getHeight() && text.getWidth() > 0, size + ": clipped " + name);
+                }
+                shot("home_" + size.split("x")[0]);
+            }
+            passed++; line("PASS home screen on three screen sizes");
+        } catch (Throwable e) { failed++; line("FAIL home screen: " + e); }
+        try { shell("wm size reset"); shell("wm density reset"); Thread.sleep(2500); } catch (Exception ignored) {}
+    }
+    private void shell(String command) throws Exception { try (android.os.ParcelFileDescriptor p = getUiAutomation().executeShellCommand(command); InputStream in = new java.io.FileInputStream(p.getFileDescriptor())) { while (in.read() >= 0) { /* حتى ينتهي الأمر */ } } }
     private void shotQuietly(String name) { try { shot(name); } catch (Exception ignored) {} }
     private static void touch(android.view.View v, int action, float x) { long now = android.os.SystemClock.uptimeMillis(); android.view.MotionEvent e = android.view.MotionEvent.obtain(now, now, action, x, 60, 0); v.dispatchTouchEvent(e); e.recycle(); }
     private static void findWave(android.view.View view, WaveformView[] out) { if (view instanceof WaveformView) out[0] = (WaveformView) view; if (view instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) view).getChildCount(); i++) findWave(((android.view.ViewGroup) view).getChildAt(i), out); }
