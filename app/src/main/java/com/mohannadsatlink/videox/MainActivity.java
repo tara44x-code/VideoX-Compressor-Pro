@@ -350,7 +350,7 @@ public final class MainActivity extends Activity {
         // مع القص: ضغط وصيغة اختياريان. بدونهما يبقى القص مباشراً مثل قبل.
         FrameMath.Level[] trimLevels={null,FrameMath.Level.HIGH,FrameMath.Level.MEDIUM,FrameMath.Level.LOW};
         String[] trimFormats={"MP4_AVC","MP4_HEVC","FFMPEG_MKV","FFMPEG_MOV","FFMPEG_AVI","WEBM_VP8","3GP_AVC"};
-        Spinner trimLevel=styledSpinner(new String[]{"الضغط: بدون — نفس الجودة","الضغط: عالي — أصغر حجم","الضغط: متوسط — متوازن","الضغط: خفيف — أعلى نقاوة"}),trimFormat=styledSpinner(new String[]{"الصيغة: MP4 — تشتغل بكل مكان","الصيغة: MP4 H.265 — حجم أقل","الصيغة: MKV","الصيغة: MOV","الصيغة: AVI","الصيغة: WebM","الصيغة: 3GP"});
+        Spinner trimLevel=styledSpinner(new String[]{"الضغط: بدون — نفس الجودة","الضغط: عالي — أصغر حجم","الضغط: متوسط — متوازن","الضغط: خفيف — أعلى نقاوة"}),trimFormat=styledSpinner(new String[]{"الصيغة: MP4 — تشتغل بكل مكان","الصيغة: MP4 H.265 — حجم أقل","الصيغة: MKV","الصيغة: MOV","الصيغة: AVI — للكمبيوتر","الصيغة: WebM","الصيغة: 3GP"});
         trimLevel.setContentDescription("الضغط مع القص");trimFormat.setContentDescription("الصيغة مع القص");
         if(trimMode){page.addView(section("مع القص — اختياري"));page.addView(trimLevel);page.addView(trimFormat,matchTop(8));}
         LinearLayout adv=column();adv.setVisibility(convertMode?View.VISIBLE:View.GONE);
