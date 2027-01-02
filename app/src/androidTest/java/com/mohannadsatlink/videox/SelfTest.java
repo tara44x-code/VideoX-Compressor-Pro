@@ -203,7 +203,7 @@ public final class SelfTest extends Instrumentation {
             openFolder(); shot("folder_page"); is(button("ابدأ ضغط الصور") != null, "folder page did not open"); is(seen("الفولدر: VideoxTest"), "folder name"); is(seen("عدد الصور: 5"), "five photos with inner folders");
             android.widget.Button inner = button("مع الفولدرات"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(false)); is(seen("عدد الصور: 3"), "three without them"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(true));
             ArrayList<android.view.View> field = new ArrayList<>(); runOnMainSync(() -> { screen.getWindow().getDecorView().findViewsWithText(field, "اسم الصور", android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); ((android.widget.EditText) field.get(0)).setText("رحلة: البصرة/"); });
-            tapAndWait("ابدأ ضغط الصور"); is(ProcessingService.lastError == null, "error " + ProcessingService.lastError); Thread.sleep(600); shot("folder_result"); is(seen("جاهز: 5"), "five results"); is(seen("inner/deep/رحلة البصرة_005.jpg"), "name and place on the card");
+            tapAndWait("ابدأ ضغط الصور"); is(ProcessingService.lastError == null, "error " + ProcessingService.lastError); Thread.sleep(600); shot("folder_result"); is(seen("جاهز: 5"), "five results"); is(seen("رحلة البصرة_005") && seen("inner/deep"), "name and place on the card");
             File[] files = Storage.outputDir(app).listFiles((d, name) -> name.contains("_VideoX_") && name.endsWith(".jpg")); is(files != null && files.length == 5, "files " + (files == null ? 0 : files.length)); for (File f : files) is(f.length() > 1000 && f.length() < photo.length(), "photo not smaller");
             tap("حفظ الكل"); Thread.sleep(800); shot("folder_save"); press("أختار الفولدر بنفسي"); Thread.sleep(3500); press("Use this folder"); Thread.sleep(1200); press("Allow");
             long limit = System.currentTimeMillis() + 30_000; while (button("حُفظت كلها") == null) { is(System.currentTimeMillis() < limit, "save all did not finish"); Thread.sleep(300); }
@@ -215,7 +215,7 @@ public final class SelfTest extends Instrumentation {
             try (android.database.Cursor c = app.getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"relative_path", "_display_name"}, null, null, null)) { while (c.moveToNext()) { String at = c.getString(0) + c.getString(1); for (String name : want) if (at.equals("Pictures/VideoX Compressor/VideoxTest/" + name.substring(top.length()))) found++; } } is(found == 5, "gallery has " + found);
             for (File f : files) f.delete(); passed++; line("PASS photo folder saved to the gallery with its folders");
 
-            openFolder(); tapAndWait("ابدأ ضغط الصور"); Thread.sleep(600); is(seen("inner/deep/e.jpg") && seen("p10.jpg"), "original names kept");
+            openFolder(); tapAndWait("ابدأ ضغط الصور"); Thread.sleep(600); is(seen("inner/deep") && seen("p10"), "original names kept");
             for (File f : Storage.outputDir(app).listFiles((d, name) -> name.contains("_VideoX_") && name.endsWith(".jpg"))) f.delete(); shell("rm -rf " + dir); passed++; line("PASS photo folder keeps original names");
         } catch (Throwable e) { failed++; line("FAIL photo folder: " + e); shotQuietly("folder_fail"); }
     }

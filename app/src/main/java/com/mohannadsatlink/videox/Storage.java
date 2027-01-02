@@ -31,7 +31,7 @@ final class Storage {
 
     /** اسم يكتبه المستخدم أو اسم فولدر: يبقى كما هو، عدا الرموز التي ترفضها أنظمة الملفات. */
     static String cleanName(String name) {
-        String clean = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").trim().replaceAll("^\\.+", "").replaceAll("[. ]+$", "");
+        String clean = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim().replaceAll("^\\.+", "").replaceAll("[. ]+$", "");
         if (clean.length() > 60) clean = clean.substring(0, 60).trim();
         return clean.isEmpty() ? "VideoX" : clean;
     }
