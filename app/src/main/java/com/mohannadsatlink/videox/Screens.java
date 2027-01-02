@@ -1,28 +1,16 @@
 package com.mohannadsatlink.videox;
 
-import android.Manifest;
 import android.app.AlertDialog;
-import android.content.ContentUris;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
-import android.provider.MediaStore;
-import android.text.TextUtils;
-import android.util.Size;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -32,88 +20,18 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** الشاشات المضافة في 5.4: الفيديوهات حسب الحجم، ملفاتي، الصور، التقسيم، GIF، والمقارنة. */
+/** الشاشات المضافة في 5.4: ملفاتي، الصور، التقسيم، GIF، والمقارنة. */
 final class Screens {
-    static final int PERMISSION = 502;
     private static final int SOFT = Color.rgb(151, 170, 205), GREEN = Color.rgb(94, 205, 137);
     private final MainActivity a;
     Screens(MainActivity activity) { a = activity; }
-
-    // ---------- فيديوهات الهاتف
-
-    private static final class Item { Uri uri; long id, size, duration; String name; }
-    private static final class Holder { ImageView image; TextView name, details; }
-
-    private boolean allowed() {
-        if (Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)) return true;
-        return granted(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE);
-    }
-    private boolean granted(String permission) { return a.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
-
-    void library() {
-        if (!allowed()) {
-            a.requestPermissions(Build.VERSION.SDK_INT >= 34 ? new String[]{Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}
-                    : new String[]{Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE}, PERMISSION);
-            return;
-        }
-        a.worker.execute(() -> { List<Item> items = query(); a.ui.post(() -> { if (!a.isFinishing()) showLibrary(items); }); });
-    }
-    void permissionResult() { if (allowed()) library(); else a.toast("بدون السماح يمكنك اختيار الفيديو من زر كل أداة مباشرة"); }
-
-    private List<Item> query() {
-        List<Item> items = new ArrayList<>(); Uri table = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-        try (Cursor c = a.getContentResolver().query(table, new String[]{MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DURATION}, null, null, MediaStore.Video.Media.SIZE + " DESC")) {
-            while (c != null && c.moveToNext()) { Item i = new Item(); i.id = c.getLong(0); i.name = c.getString(1); i.size = c.getLong(2); i.duration = c.getLong(3); i.uri = ContentUris.withAppendedId(table, i.id); if (i.size > 0) items.add(i); }
-        } catch (Exception e) { a.ui.post(() -> a.toast("تعذر قراءة الفيديوهات: " + a.clean(e))); }
-        return items;
-    }
-
-    private void showLibrary(List<Item> items) {
-        a.homeScreen = false; long total = 0; for (Item i : items) total += i.size;
-        LinearLayout page = a.column(); page.setPadding(a.dp(18), a.dp(18), a.dp(18), 0); page.addView(a.titleBar("فيديوهاتي حسب الحجم", a::showHome));
-        TextView summary = a.label(items.isEmpty() ? "لا توجد فيديوهات في الهاتف" : items.size() + " فيديو، ومجموعها " + VideoInfo.ltr(VideoInfo.bytes(total)) + ". الأكبر أولاً.", 14, SOFT, false); summary.setGravity(Gravity.CENTER); page.addView(summary, a.matchTop(8));
-        ListView list = new ListView(a); list.setDivider(null); list.setDividerHeight(a.dp(9)); list.setClipToPadding(false); list.setPadding(0, a.dp(12), 0, a.dp(20));
-        list.setAdapter(new BaseAdapter() {
-            public int getCount() { return items.size(); }
-            public Object getItem(int position) { return items.get(position); }
-            public long getItemId(int position) { return items.get(position).id; }
-            public View getView(int position, View old, ViewGroup parent) {
-                LinearLayout row = (LinearLayout) old; Holder h;
-                if (row == null) {
-                    row = a.card(); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(a.dp(10), a.dp(10), a.dp(12), a.dp(10)); h = new Holder(); row.setTag(h);
-                    h.image = new ImageView(a); h.image.setScaleType(ImageView.ScaleType.CENTER_CROP); h.image.setBackground(a.round(Color.BLACK, 10, Color.TRANSPARENT)); h.image.setClipToOutline(true); row.addView(h.image, a.size(84, 62));
-                    LinearLayout text = a.column(); text.setPaddingRelative(a.dp(12), 0, 0, 0); h.name = a.label("", 14, Color.WHITE, true); h.name.setMaxLines(1); h.name.setEllipsize(TextUtils.TruncateAt.MIDDLE); h.details = a.label("", 14, GREEN, true); text.addView(h.name); text.addView(h.details, a.matchTop(4)); row.addView(text, a.weight());
-                } else h = (Holder) row.getTag();
-                Item item = items.get(position); h.name.setText(item.name); h.details.setText(VideoInfo.ltr(VideoInfo.bytes(item.size) + "  •  " + VideoInfo.time(item.duration)));
-                h.image.setImageDrawable(null); h.image.setTag(item.id); thumbnail(item, h.image); return row;
-            }
-        });
-        list.setOnItemClickListener((parent, view, position, id) -> chooseTool(items.get(position)));
-        page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); a.setRawPage(page);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void thumbnail(Item item, ImageView view) {
-        a.thumbnailWorker.execute(() -> {
-            if (!Long.valueOf(item.id).equals(view.getTag())) return;
-            try {
-                Bitmap image = Build.VERSION.SDK_INT >= 29 ? a.getContentResolver().loadThumbnail(item.uri, new Size(240, 180), null) : MediaStore.Video.Thumbnails.getThumbnail(a.getContentResolver(), item.id, MediaStore.Video.Thumbnails.MINI_KIND, null);
-                a.ui.post(() -> { if (Long.valueOf(item.id).equals(view.getTag())) view.setImageBitmap(image); });
-            } catch (Exception ignored) { /* تبقى الخلفية السوداء */ }
-        });
-    }
-
-    private void chooseTool(Item item) {
-        String[] names = {"ضغط", "قص", "استخراج الصوت", "تحويل الصيغة", "تقسيم إلى مقاطع", "تحويل إلى GIF", "أدوات تعديل Pro"}, modes = {"ضغط", "قص", "صوت", "تحويل", "تقسيم", "GIF", "تحرير"};
-        new AlertDialog.Builder(a).setTitle(item.name).setItems(names, (d, which) -> a.loadVideo(item.uri, modes[which])).show();
-    }
 
     // ---------- ملفاتي
 
     void files() {
         a.homeScreen = false; File[] found = Storage.outputDir(a).listFiles((dir, name) -> !name.startsWith(".") && new File(dir, name).isFile()); File[] files = found == null ? new File[0] : found;
         Arrays.sort(files, (x, y) -> Long.compare(y.lastModified(), x.lastModified())); long total = 0; for (File f : files) total += f.length();
-        LinearLayout p = a.page(); p.addView(a.titleBar("ملفاتي", a::showHome));
+        LinearLayout p = a.page(); p.addView(a.titleBar("ملفاتي", a::showSettings));
         TextView summary = a.label(files.length == 0 ? "لا توجد ملفات بعد" : files.length + " ملف داخل التطبيق، بحجم " + VideoInfo.ltr(VideoInfo.bytes(total)) + ". احفظ المهم في هاتفك، لأن حذف التطبيق يحذفها.", 14, SOFT, false); p.addView(summary, a.matchTop(10));
         for (int i = 0; i < Math.min(150, files.length); i++) p.addView(fileCard(files[i], this::files), a.matchTop(10));
         if (files.length > 0) {

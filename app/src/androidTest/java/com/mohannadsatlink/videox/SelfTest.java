@@ -102,7 +102,7 @@ public final class SelfTest extends Instrumentation {
             tapAndWait("النتيجة ممتازة"); File[] full = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("long_VideoX_")); is(full != null && full.length == 1, "full file missing"); media(full[0], 15000, true, true);
             Thread.sleep(2500); shot("result"); passed++; line("PASS preview then full compression");
             runOnMainSync(() -> screen.screens.files()); Thread.sleep(700); is(button("حذف") != null && button("حفظ") != null, "files page"); shot("files"); full[0].delete();
-            runOnMainSync(() -> screen.screens.library()); Thread.sleep(3500); shot("library"); passed++; line("PASS files and library screens");
+            passed++; line("PASS files screen");
             for (String mode : new String[]{"تحرير", "GIF", "تقسيم", "قص"}) { runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), mode)); Thread.sleep(2600); is(button(mode.equals("تحرير") ? "بدء التعديل" : mode.equals("GIF") ? "أنشئ GIF" : mode.equals("قص") ? "بدء القص" : "ابدأ التقسيم") != null, "page " + mode); shot(mode.equals("تحرير") ? "pro" : mode.equals("GIF") ? "gif" : mode.equals("قص") ? "trim" : "split"); }
             ArrayList<Uri> photos = new ArrayList<>(); photos.add(Uri.parse(uri(photo().getName()))); runOnMainSync(() -> screen.screens.images(photos)); Thread.sleep(500); is(button("ابدأ ضغط الصور") != null, "images page"); shot("images"); passed++; line("PASS new pages open");
             runOnMainSync(() -> screen.showHome()); Thread.sleep(700); shot("home");
@@ -201,16 +201,18 @@ public final class SelfTest extends Instrumentation {
     }
     /** كل بطاقات الرئيسية ظاهرة ونصوصها غير مقطوعة، على هاتف عادي وعلى شاشة عريضة. */
     private void homePage() {
-        String[] names = {"ضغط الفيديو", "ضغط الصور", "استخراج MP3", "MP3 Cutter", "قص الفيديو", "دمج الفيديوهات", "تقسيم الفيديو", "تحويل إلى GIF", "تحويل الصيغة", "ضغط دفعة", "أدوات تعديل Pro", "فيديوهاتي حسب الحجم", "ملفاتي", "الإعدادات"};
+        String[] names = {"ضغط الفيديو", "ضغط الصور", "استخراج MP3", "MP3 Cutter", "قص الفيديو", "دمج الفيديوهات", "تقسيم الفيديو", "تحويل إلى GIF", "تحويل الصيغة", "ضغط دفعة", "أدوات تعديل Pro", "الإعدادات"};
         try {
             for (String size : new String[]{"1080x2400 420", "1504x2400 360", "720x1280 320"}) {
                 shell("wm size " + size.split(" ")[0]); shell("wm density " + size.split(" ")[1]); Thread.sleep(3500); runOnMainSync(() -> screen.showHome()); Thread.sleep(1200);
+                for (String gone : new String[]{"ملفاتي", "فيديوهاتي حسب الحجم"}) { ArrayList<android.view.View> left = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(left, gone, android.view.View.FIND_VIEWS_WITH_TEXT)); is(left.isEmpty(), gone + " is still on the home screen"); }
                 for (String name : names) {
                     ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(found, name, android.view.View.FIND_VIEWS_WITH_TEXT)); is(!found.isEmpty(), size + ": missing " + name);
                     android.widget.TextView text = (android.widget.TextView) found.get(0); is(text.getLineCount() <= 2 && text.getLayout().getHeight() <= text.getHeight() && text.getWidth() > 0, size + ": clipped " + name);
                 }
                 shot("home_" + size.split("x")[0]);
             }
+            runOnMainSync(() -> screen.showSettings()); Thread.sleep(800); android.widget.Button entry = button("ملفاتي"); is(entry != null, "no files button in settings"); runOnMainSync(() -> entry.requestRectangleOnScreen(new android.graphics.Rect(0, 0, entry.getWidth(), entry.getHeight() * 3), true)); Thread.sleep(500); shot("settings"); tap("ملفاتي"); Thread.sleep(600); ArrayList<android.view.View> page = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(page, "ملفات", android.view.View.FIND_VIEWS_WITH_TEXT)); is(!page.isEmpty() && button("تحقق من وجود تحديث") == null, "files do not open from settings");
             passed++; line("PASS home screen on three screen sizes");
         } catch (Throwable e) { failed++; line("FAIL home screen: " + e); }
         try { shell("wm size reset"); shell("wm density reset"); Thread.sleep(2500); } catch (Exception ignored) {}

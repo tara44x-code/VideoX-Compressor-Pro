@@ -1,4 +1,4 @@
-# VideoX Compressor Pro 5.7
+# VideoX Compressor Pro 5.7.1
 
 ![VideoX Compressor Pro](docs/about_image.webp)
 
@@ -65,7 +65,7 @@
 - `FfmpegCommands` و`FfmpegTranscoder`: أوامر FFmpeg وتشغيلها.
 - `FrameMath`: حسابات الأبعاد والفريمات ومعدل البت.
 - `HdrShaders`: تحويل ألوان HDR على كرت الشاشة.
-- `Screens`: شاشات الفيديوهات وملفاتي والصور والتقسيم وGIF.
+- `Screens`: شاشات ملفاتي والصور والتقسيم وGIF.
 - `NeonFrame`: بطاقات وخلفية الشاشة الرئيسية.
 - `RangeControls`: عدّادات البداية والنهاية المشتركة.
 - `AudioCutter` و`WaveformView`: قاطع MP3 وموجة الصوت.

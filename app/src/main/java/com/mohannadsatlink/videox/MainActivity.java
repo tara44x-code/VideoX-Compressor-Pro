@@ -64,7 +64,6 @@ public final class MainActivity extends Activity {
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService worker = Executors.newSingleThreadExecutor();
     final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
-    final ExecutorService thumbnailWorker = Executors.newFixedThreadPool(2);
     final Screens screens = new Screens(this);
     /** عملية الضغط الكاملة التي تنتظر موافقة المستخدم على المعاينة. */
     Intent pendingFull;
@@ -138,8 +137,7 @@ public final class MainActivity extends Activity {
         toolRow(page, tool(R.drawable.home_convert, "تحويل الصيغة", VideoInfo.ltr("MP4 • MKV • WebM"), c, k, x -> pick(false, "تحويل")), tool(R.drawable.home_batch, "ضغط دفعة", "عدة فيديوهات بالتتابع", v, b, x -> pick(true, "دفعة")));
 
         int tall = homeCardHeight(); LinearLayout pro = banner(R.drawable.home_pro, "أدوات تعديل Pro", "تدوير • سرعة • تحسين • خصوصية", Math.round(tall * .84f), NeonFrame.wide(c, k, density), x -> pick(false, "تحرير")); page.addView(pro, new LinearLayout.LayoutParams(-1, Math.round(tall * 1.12f)));
-        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, Math.round(tall * .78f)); below.topMargin = dp(9); page.addView(banner(R.drawable.home_library, "فيديوهاتي حسب الحجم", "", Math.round(tall * .52f), NeonFrame.pill(density), x -> screens.library()), below);
-        LinearLayout last = row(); last.addView(small("ملفاتي", v, c, x -> screens.files()), weight()); last.addView(small("الإعدادات", c, v, x -> { homeScreen = false; showSettings(); }), weightMargin()); page.addView(last, matchTop(9));
+        page.addView(small("الإعدادات", c, v, x -> { homeScreen = false; showSettings(); }), matchTop(9));
         setPage(page);
     }
 
@@ -203,7 +201,6 @@ public final class MainActivity extends Activity {
     }
 
 
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==Screens.PERMISSION)screens.permissionResult();}
 
     private void persist(Uri uri, Intent data) {
         try { getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
@@ -579,7 +576,7 @@ public final class MainActivity extends Activity {
     void startJob(Intent job,String message){
         if(ProcessingService.running){toast("توجد عملية شغالة، انتظرها أو ألغِها أولاً");showRunningJob();return;}
         long needed=job.getLongExtra("expected",0)*2+40L*1024*1024,free=Storage.outputDir(this).getUsableSpace();
-        if(free>0&&free<needed){new android.app.AlertDialog.Builder(this).setTitle("المساحة غير كافية").setMessage("المتوفر "+VideoInfo.ltr(VideoInfo.bytes(free))+" والعملية تحتاج نحو "+VideoInfo.ltr(VideoInfo.bytes(needed))+". احذف من «ملفاتي» أو من هاتفك وحاول مرة ثانية.").setPositiveButton("ملفاتي",(d,w)->screens.files()).setNegativeButton("رجوع",null).show();return;}
+        if(free>0&&free<needed){new android.app.AlertDialog.Builder(this).setTitle("المساحة غير كافية").setMessage("المتوفر "+VideoInfo.ltr(VideoInfo.bytes(free))+" والعملية تحتاج نحو "+VideoInfo.ltr(VideoInfo.bytes(needed))+". احذف من «ملفاتي» في الإعدادات أو من هاتفك وحاول مرة ثانية.").setPositiveButton("ملفاتي",(d,w)->screens.files()).setNegativeButton("رجوع",null).show();return;}
         showProgress(message);
         job.setClass(this,ProcessingService.class).setAction(ProcessingService.ACTION_START).putExtra("label",message);
         try{if(Build.VERSION.SDK_INT>=26)startForegroundService(job);else startService(job);}catch(Exception e){toast(clean(e));showHome();}
@@ -646,14 +643,12 @@ public final class MainActivity extends Activity {
         return box;
     }
 
-    void showSettings(){LinearLayout p=page();p.addView(titleBar("الإعدادات",this::showHome));p.addView(section("معلومات التطبيق"));LinearLayout c=card();LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.addView(new NeonText(this,"VideoX Compressor",21,false));LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-2,-2);badge.setMarginStart(dp(7));brand.addView(new NeonText(this,"PRO",12,true),badge);c.addView(brand);c.addView(label("الإصدار "+appVersion(),14,Color.LTGRAY,false),matchTop(5));c.addView(label("المطور: مهند سات لنك",16,Color.rgb(98,180,255),true),matchTop(8));int tall=Math.min(Math.round(getResources().getDisplayMetrics().heightPixels*.48f),dp(440));LinearLayout.LayoutParams about=new LinearLayout.LayoutParams(tall*9/16,tall);about.gravity=Gravity.CENTER_HORIZONTAL;about.topMargin=dp(10);c.addView(aboutVideo(),about);c.addView(label("ضاغط ومحوّل Pro لمعالجة الفيديو محليًا مع الحفاظ على خصوصية ملفاتك.",14,Color.LTGRAY,false),matchTop(12));p.addView(c);p.addView(section("ميزات Pro"));LinearLayout pro=card();pro.addView(label("✓ ضغط عالي ومتوسط وخفيف مع ضبط الحجم تلقائياً",15,Color.rgb(67,218,128),true));pro.addView(label("✓ شريط قص بلقطات حقيقية من الفيديو",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ معالجة فيديو بالخلفية مع إشعار التقدم",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ دعم فيديوهات HDR بألوان صحيحة",15,Color.rgb(67,218,128),true),matchTop(8));p.addView(pro);p.addView(section("التحديثات"));CheckBox auto=new CheckBox(this);auto.setText("التحقق من التحديثات تلقائياً مرة كل يوم");auto.setTextColor(Color.WHITE);auto.setChecked(Updater.automatic(this));auto.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));auto.setOnCheckedChangeListener((v,on)->Updater.setAutomatic(this,on));p.addView(auto);Button update=action("تحقق من وجود تحديث",BLUE);update.setOnClickListener(v->Updater.check(this,true));p.addView(update,matchTop(8));p.addView(label("الإنترنت يُستخدم للتحديث فقط. ملفاتك لا تخرج من هاتفك.",12,Color.rgb(151,170,205),false),matchTop(6));Button github=action("المشروع على GitHub",VIOLET);github.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PROJECT_URL)));}catch(Exception e){toast("لا يوجد متصفح لفتح الرابط");}});p.addView(github,matchTop(14));setPage(p);}
+    void showSettings(){LinearLayout p=page();p.addView(titleBar("الإعدادات",this::showHome));p.addView(section("معلومات التطبيق"));LinearLayout c=card();LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.addView(new NeonText(this,"VideoX Compressor",21,false));LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(-2,-2);badge.setMarginStart(dp(7));brand.addView(new NeonText(this,"PRO",12,true),badge);c.addView(brand);c.addView(label("الإصدار "+appVersion(),14,Color.LTGRAY,false),matchTop(5));c.addView(label("المطور: مهند سات لنك",16,Color.rgb(98,180,255),true),matchTop(8));int tall=Math.min(Math.round(getResources().getDisplayMetrics().heightPixels*.48f),dp(440));LinearLayout.LayoutParams about=new LinearLayout.LayoutParams(tall*9/16,tall);about.gravity=Gravity.CENTER_HORIZONTAL;about.topMargin=dp(10);c.addView(aboutVideo(),about);c.addView(label("ضاغط ومحوّل Pro لمعالجة الفيديو محليًا مع الحفاظ على خصوصية ملفاتك.",14,Color.LTGRAY,false),matchTop(12));p.addView(c);p.addView(section("ميزات Pro"));LinearLayout pro=card();pro.addView(label("✓ ضغط عالي ومتوسط وخفيف مع ضبط الحجم تلقائياً",15,Color.rgb(67,218,128),true));pro.addView(label("✓ شريط قص بلقطات حقيقية من الفيديو",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ معالجة فيديو بالخلفية مع إشعار التقدم",15,Color.rgb(67,218,128),true),matchTop(8));pro.addView(label("✓ دعم فيديوهات HDR بألوان صحيحة",15,Color.rgb(67,218,128),true),matchTop(8));p.addView(pro);p.addView(section("الملفات المحفوظة داخل التطبيق"));Button files=secondary("ملفاتي — فتح وحفظ وحذف");files.setOnClickListener(v->screens.files());p.addView(files);p.addView(section("التحديثات"));CheckBox auto=new CheckBox(this);auto.setText("التحقق من التحديثات تلقائياً مرة كل يوم");auto.setTextColor(Color.WHITE);auto.setChecked(Updater.automatic(this));auto.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));auto.setOnCheckedChangeListener((v,on)->Updater.setAutomatic(this,on));p.addView(auto);Button update=action("تحقق من وجود تحديث",BLUE);update.setOnClickListener(v->Updater.check(this,true));p.addView(update,matchTop(8));p.addView(label("الإنترنت يُستخدم للتحديث فقط. ملفاتك لا تخرج من هاتفك.",12,Color.rgb(151,170,205),false),matchTop(6));Button github=action("المشروع على GitHub",VIOLET);github.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(PROJECT_URL)));}catch(Exception e){toast("لا يوجد متصفح لفتح الرابط");}});p.addView(github,matchTop(14));setPage(p);}
 
     @Override public void onBackPressed(){if(processing){moveTaskToBack(true);return;}if(homeScreen)super.onBackPressed();else showHome();}
-    @Override protected void onDestroy(){stopPlayerTicker();worker.shutdownNow();thumbnailWorker.shutdownNow();previewWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){stopPlayerTicker();worker.shutdownNow();previewWorker.shutdownNow();super.onDestroy();}
 
     LinearLayout page(){LinearLayout p=column();p.setPadding(dp(14),dp(10),dp(14),dp(24));return p;}
-    /** صفحة تدير تمريرها بنفسها، مثل قائمة طويلة. */
-    void setRawPage(View v){stopPlayerTicker();root.removeAllViews();root.addView(v,new FrameLayout.LayoutParams(-1,-1));}
     void setPage(LinearLayout p){stopPlayerTicker();root.removeAllViews();ScrollView s=new ScrollView(this);s.setFillViewport(true);s.addView(p,new ScrollView.LayoutParams(-1,-2));root.addView(s,new FrameLayout.LayoutParams(-1,-1));}
     int editorPosition(){try{return editorPlayerReady&&editorPlayer!=null?editorPlayer.getCurrentPosition():0;}catch(Exception ignored){return 0;}}
     boolean isEditorPlaying(){try{return editorPlayerReady&&editorPlayer!=null&&editorPlayer.isPlaying();}catch(Exception ignored){return false;}}
