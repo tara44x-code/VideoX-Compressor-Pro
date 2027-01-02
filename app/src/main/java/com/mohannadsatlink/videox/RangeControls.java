@@ -63,8 +63,8 @@ final class RangeControls {
         EditText field = a.textField("مثال: 1:23.5"); field.setText(FrameMath.clock(isStart ? target.start() : target.end())); field.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         new AlertDialog.Builder(a).setTitle(name + " (دقيقة:ثانية)").setView(field).setPositiveButton("تم", (d, w) -> {
             long ms = FrameMath.parseClock(field.getText().toString());
-            if (ms < 0 || ms > target.total() + 100 || (isStart ? ms > target.end() - gap : ms < target.start() + gap)) { a.toast("الوقت غير صحيح. اكتبه مثل 1:23.5"); return; }
-            if (isStart) target.set(ms, target.end()); else target.set(target.start(), Math.min(ms, target.total()));
+            if (ms < 0 || ms > target.total() + 100 || (isStart ? ms > target.total() - gap : ms < gap)) { a.toast("الوقت غير صحيح. اكتبه مثل 1:23.5"); return; }
+            if (isStart) target.set(ms, ms > target.end() - gap ? target.total() : target.end()); else target.set(ms < target.start() + gap ? 0 : target.start(), Math.min(ms, target.total()));
         }).setNegativeButton("رجوع", null).show();
     }
 }

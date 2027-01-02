@@ -218,7 +218,7 @@ public final class ProcessingService extends Service {
             long gap = start - keyframeBefore(source, start);
             if (gap > 60) throw new IllegalStateException("nearest keyframe is " + gap + " ms earlier");
             new FfmpegTranscoder(this, cancelled).trimCopy(source, output, start, end, audio, this::progress);
-            long made = new VideoInfo(this, Uri.fromFile(output)).durationMs; if (Math.abs(made - (end - start)) > 200) throw new IllegalStateException("copy gave " + made + " ms instead of " + (end - start));
+            long made = new VideoInfo(this, Uri.fromFile(output)).durationMs; if (Math.abs(made - (end - start)) > Math.min(200, Math.max(60, (end - start) / 10))) throw new IllegalStateException("copy gave " + made + " ms instead of " + (end - start));
         }
         catch (InterruptedException stopped) { throw stopped; }
         catch (Exception inexact) {

@@ -42,6 +42,7 @@ public final class SelfTest extends Instrumentation {
             userFlows();
             cutterPage();
             trimPage();
+            trimLastSecond();
             layoutAndAbout();
             all();
             homePage();
@@ -169,6 +170,15 @@ public final class SelfTest extends Instrumentation {
             tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("gop_VideoX_")); is(files != null && files.length == 1, "no output"); exact(files[0], 10000, 15000); Thread.sleep(500); shot("trim_result"); files[0].delete(); passed++; line("PASS trim page cuts exactly 5 seconds");
         } catch (Throwable e) { failed++; line("FAIL trim page: " + e); shotQuietly("trim_fail"); }
     }
+    /** ثانية واحدة من آخر الفيديو: البداية تُعيَّن بعد نهاية التحديد الحالي، وبلا سؤال عن طريقة القص. */
+    private void trimLastSecond() {
+        try {
+            runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("gop.mp4")), "قص")); Thread.sleep(3000); VideoTrimBar[] bar = new VideoTrimBar[1]; runOnMainSync(() -> find(screen.getWindow().getDecorView(), bar, new android.widget.Button[2])); is(bar[0] != null, "no trim bar");
+            ArrayList<android.view.View> old = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(old, "طريقة القص", android.view.View.FIND_VIEWS_WITH_TEXT)); is(old.isEmpty(), "trim method is still asked");
+            runOnMainSync(() -> { bar[0].setRange(0f, .25f); screen.seekEditor(19000); }); Thread.sleep(1500); tap("تعيين الحالية كبداية"); Thread.sleep(400); near("start", bar[0].getStart() * 20000, 19000, 60); near("end", bar[0].getEnd() * 20000, 20000, 1);
+            runOnMainSync(() -> bar[0].setRange(.95f, 1f)); tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("gop_VideoX_")); is(files != null && files.length == 1, "no output"); exact(files[0], 19000, 20000); files[0].delete(); passed++; line("PASS last second of the video from the trim page");
+        } catch (Throwable e) { failed++; line("FAIL last second: " + e); }
+    }
     /** كل بطاقات الرئيسية ظاهرة ونصوصها غير مقطوعة، على هاتف عادي وعلى شاشة عريضة. */
     private void homePage() {
         String[] names = {"ضغط الفيديو", "ضغط الصور", "استخراج MP3", "MP3 Cutter", "قص الفيديو", "دمج الفيديوهات", "تقسيم الفيديو", "تحويل إلى GIF", "تحويل الصيغة", "ضغط دفعة", "أدوات تعديل Pro", "فيديوهاتي حسب الحجم", "ملفاتي", "الإعدادات"};
@@ -213,7 +223,7 @@ public final class SelfTest extends Instrumentation {
 
     private void newTools() throws Exception {
         job("instant trim", new Intent().putExtra("jobKind", "trim").putExtra("input", uri("land.mp4")).putExtra("start", 0L).putExtra("end", 3000L), ".mp4", f -> { VideoInfo i = info(f); line("   instant trim gave " + i.durationMs + " ms for 3000"); near("duration", i.durationMs, 3000, 120); java.util.List<Integer> copied = sampleSizes(f); is(copied.size() > 80 && sampleSizes(input("land.mp4")).containsAll(copied), "video was re-encoded"); });
-        long[][] ranges = {{10000, 15000}, {3000, 8000}, {15000, 20000}, {7300, 8800}};
+        long[][] ranges = {{10000, 15000}, {3000, 8000}, {15000, 20000}, {7300, 8800}, {0, 1000}, {9500, 10500}, {19000, 20000}, {19500, 20000}};
         for (long[] range : ranges) job("exact trim " + range[0] + "-" + range[1], new Intent().putExtra("jobKind", "trim").putExtra("input", uri("gop.mp4")).putExtra("start", range[0]).putExtra("end", range[1]), ".mp4", f -> exact(f, range[0], range[1]));
         for (String format : new String[]{"MP3", "M4A"}) job("cut " + format + " from the same video", new Intent().putExtra("jobKind", "audio").putExtra("input", uri("gop.mp4")).putExtra("audioFormats", new String[]{format}).putExtra("total", 20000L).putExtra("start", 10000L).putExtra("end", 15000L), "." + format.toLowerCase(), f -> { near("duration", info(f).durationMs, 5000, 80); near("sound start", soundStart(f), 2000, 120); });
         job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });

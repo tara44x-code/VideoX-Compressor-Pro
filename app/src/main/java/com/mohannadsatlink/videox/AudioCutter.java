@@ -57,8 +57,8 @@ final class AudioCutter {
         tools.addView(markStart, a.weight()); tools.addView(out, a.weightMargin()); tools.addView(in, a.weightMargin()); tools.addView(markEnd, a.weightMargin()); card.addView(tools, a.matchTop(8));
         out.setOnClickListener(v -> wave.zoom(.5)); in.setOnClickListener(v -> wave.zoom(2)); play.setOnClickListener(v -> toggle());
         back.setOnClickListener(v -> a.seekEditor(Math.max(0, a.editorPosition() - 5000L))); forward.setOnClickListener(v -> a.seekEditor(Math.min(total, a.editorPosition() + 5000L)));
-        markStart.setOnClickListener(v -> { long at = a.editorPosition(); if (at < wave.end() - WaveformView.MIN_GAP) wave.setRange(at, wave.end()); else a.toast("البداية يجب أن تكون قبل النهاية"); });
-        markEnd.setOnClickListener(v -> { long at = a.editorPosition(); if (at > wave.start() + WaveformView.MIN_GAP) wave.setRange(wave.start(), at); else a.toast("النهاية يجب أن تكون بعد البداية"); });
+        markStart.setOnClickListener(v -> { long at = a.editorPosition(); wave.setRange(at, at < wave.end() - WaveformView.MIN_GAP ? wave.end() : total); });
+        markEnd.setOnClickListener(v -> { long at = a.editorPosition(); wave.setRange(at > wave.start() + WaveformView.MIN_GAP ? wave.start() : 0, at); });
         wave.setListener(new WaveformView.Listener() { public void onRange(long s, long e) { refresh.run(); } public void onSeek(long ms) { a.seekEditor(ms); wave.setPlayhead(ms); } });
 
         p.addView(a.section("نوع القص")); LinearLayout modes = a.row(); Button keep = a.chip("احتفظ بالمحدد", true), cut = a.chip("احذف المحدد", false); modes.addView(keep, a.weight()); modes.addView(cut, a.weightMargin()); p.addView(modes);

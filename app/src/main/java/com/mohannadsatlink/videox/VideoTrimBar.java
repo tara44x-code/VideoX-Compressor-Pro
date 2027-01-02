@@ -55,12 +55,15 @@ final class VideoTrimBar extends View {
     /** أقصر جزء مسموح (نصف ثانية) بدل 1% من الفيديو، التي تساوي 36 ثانية في فيديو مدته ساعة. */
     void setDuration(long durationMs) { minGap = clamp(500f / Math.max(1, durationMs), .00001f, 1f); }
 
+    /** بداية بعد النهاية الحالية تعني جزءاً جديداً حتى آخر الفيديو، فلا نرجعها للخلف. */
     void setStart(float value) {
+        if (value > end - minGap) end = 1f;
         start = clamp(value, 0f, Math.max(0f, end - minGap));
         notifyChanged(false);
     }
 
     void setEnd(float value) {
+        if (value < start + minGap) start = 0f;
         end = clamp(value, Math.min(1f, start + minGap), 1f);
         notifyChanged(false);
     }
