@@ -46,10 +46,10 @@ final class Screens {
     }
 
     View fileCard(File file, Runnable deleted) {
-        LinearLayout card = a.card(); String mime = Storage.mime(file.getName()), place = MainActivity.placeOf(file); int cut = place.lastIndexOf('/'); boolean titled = ProcessingService.PLACES.containsKey(file.getAbsolutePath());
+        LinearLayout card = a.card(); String mime = Storage.mime(file.getName()), place = MainActivity.placeOf(file); int slash = place.lastIndexOf('/'); boolean titled = ProcessingService.PLACES.containsKey(file.getAbsolutePath());
         // الاسم العربي مع الرقم والامتداد ومسار الفولدر يتلخبط ترتيبه بسطر واحد، فكل جزء بمكانه.
-        TextView name = a.label((mime.startsWith("audio/") ? "♫  " : mime.startsWith("image/") ? "▧  " : "▶  ") + (titled ? Storage.withoutExtension(place.substring(cut + 1)) : place), 14, Color.WHITE, true); card.addView(name);
-        card.addView(a.label(VideoInfo.ltr(VideoInfo.bytes(file.length())), 13, GREEN, true), a.matchTop(4)); if (cut > 0) card.addView(a.label("الفولدر: " + VideoInfo.ltr(place.substring(0, cut)), 12, SOFT, false), a.matchTop(3)); LinearLayout row = a.row();
+        TextView name = a.label((mime.startsWith("audio/") ? "♫  " : mime.startsWith("image/") ? "▧  " : "▶  ") + (titled ? Storage.withoutExtension(place.substring(slash + 1)) : place), 14, Color.WHITE, true); card.addView(name);
+        card.addView(a.label(VideoInfo.ltr(VideoInfo.bytes(file.length())), 13, GREEN, true), a.matchTop(4)); if (slash > 0) card.addView(a.label("الفولدر: " + VideoInfo.ltr(place.substring(0, slash)), 12, SOFT, false), a.matchTop(3)); LinearLayout row = a.row();
         Button open = a.chip("فتح", false), save = a.chip("حفظ", true), share = a.chip("مشاركة", false), delete = a.chip("حذف", false);
         open.setOnClickListener(v -> a.open(file)); save.setOnClickListener(v -> a.save(java.util.Collections.singletonList(file), "", null)); share.setOnClickListener(v -> a.share(file));
         delete.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("حذف الملف؟").setMessage(file.getName()).setPositiveButton("حذف", (d, w) -> { if (file.delete()) { a.toast("تم الحذف"); deleted.run(); } else a.toast("تعذر الحذف"); }).setNegativeButton("رجوع", null).show());
