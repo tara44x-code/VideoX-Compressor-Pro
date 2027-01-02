@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 /** يشغّل كل أدوات التطبيق على مقاطع حقيقية عبر خدمة الخلفية نفسها، ثم يفحص الملفات الناتجة. بدون مكتبات خارجية. */
 public final class SelfTest extends Instrumentation {
@@ -193,22 +194,37 @@ public final class SelfTest extends Instrumentation {
             media(files[0], 2000, true, true); long part = input("land.mp4").length() / 3; line("   part " + part + " became " + files[0].length()); is(files[0].length() < part * .45, "not compressed"); files[0].delete(); passed++; line("PASS trim, compress and convert to " + end);
         } catch (Throwable e) { failed++; line("FAIL trim, compress and convert: " + e); }
     }
-    /** فولدر كامل من منتقي أندرويد الحقيقي: 3 صور بالفولدر، وصورة بفولدر داخلي، وملفات لا يجب أن تُلمس. */
+    /** فولدر بداخله فولدرات من منتقي أندرويد الحقيقي: تسمية، وكل صورة بمكانها، وحفظ بفولدر يختاره المستخدم. */
     private void photoFolder() {
         try {
-            File photo = photo(); String from = photo.getPath(), dir = "/sdcard/Pictures/VideoxTest"; shell("rm -rf " + dir); shell("mkdir -p " + dir + "/inner");
-            for (String name : new String[]{"a.jpg", "b.jpg", "c.jpg", "inner/d.jpg"}) shell("cp " + from + " " + dir + "/" + name);
+            File photo = photo(); String from = photo.getPath(), dir = "/sdcard/Pictures/VideoxTest"; shell("rm -rf " + dir); shell("mkdir -p " + dir + "/inner/deep");
+            for (String name : new String[]{"p10.jpg", "p2.jpg", "p1.jpg", "inner/d.jpg", "inner/deep/e.jpg"}) shell("cp " + from + " " + dir + "/" + name);
             shell("cp " + input("silent.mp4").getPath() + " " + dir + "/clip.mp4"); Thread.sleep(1000);
-            runOnMainSync(() -> screen.pickFolder(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures/VideoxTest"))); Thread.sleep(4000); shot("folder_picker");
-            press("Use this folder"); Thread.sleep(1500); press("Allow"); Thread.sleep(3500); shot("folder_page");
-            is(button("ابدأ ضغط الصور") != null, "folder page did not open"); is(seen("الفولدر: VideoxTest"), "folder name"); is(seen("عدد الصور: 3"), "three photos in the folder"); is(seen("عدد صورها: 1"), "inner folder option");
-            android.widget.Button inner = button("مع الفولدرات"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(true)); is(seen("عدد الصور: 4"), "four with the inner folder");
-            tapAndWait("ابدأ ضغط الصور"); is(ProcessingService.lastError == null, "error " + ProcessingService.lastError); Thread.sleep(600); shot("folder_result"); is(seen("جاهز: 4"), "four results");
-            File[] files = Storage.outputDir(app).listFiles((d, name) -> name.contains("_VideoX_") && name.endsWith(".jpg")); is(files != null && files.length == 4, "files " + (files == null ? 0 : files.length)); for (File f : files) is(f.length() > 1000 && f.length() < photo.length(), "photo not smaller");
-            tap("حفظ الكل"); long limit = System.currentTimeMillis() + 20_000; while (button("حُفظت كلها") == null) { is(System.currentTimeMillis() < limit, "save all did not finish"); Thread.sleep(300); }
-            try (android.database.Cursor c = app.getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"_id"}, "relative_path=?", new String[]{"Pictures/VideoX Compressor/VideoxTest/"}, null)) { is(c != null && c.getCount() == 4, "saved " + (c == null ? -1 : c.getCount())); }
-            for (File f : files) f.delete(); shell("rm -rf " + dir); passed++; line("PASS whole photo folder");
+            openFolder(); shot("folder_page"); is(button("ابدأ ضغط الصور") != null, "folder page did not open"); is(seen("الفولدر: VideoxTest"), "folder name"); is(seen("عدد الصور: 5"), "five photos with inner folders");
+            android.widget.Button inner = button("مع الفولدرات"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(false)); is(seen("عدد الصور: 3"), "three without them"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(true));
+            ArrayList<android.view.View> field = new ArrayList<>(); runOnMainSync(() -> { screen.getWindow().getDecorView().findViewsWithText(field, "اسم الصور", android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); ((android.widget.EditText) field.get(0)).setText("رحلة: البصرة/"); });
+            tapAndWait("ابدأ ضغط الصور"); is(ProcessingService.lastError == null, "error " + ProcessingService.lastError); Thread.sleep(600); shot("folder_result"); is(seen("جاهز: 5"), "five results"); is(seen("inner/deep/رحلة البصرة_005.jpg"), "name and place on the card");
+            File[] files = Storage.outputDir(app).listFiles((d, name) -> name.contains("_VideoX_") && name.endsWith(".jpg")); is(files != null && files.length == 5, "files " + (files == null ? 0 : files.length)); for (File f : files) is(f.length() > 1000 && f.length() < photo.length(), "photo not smaller");
+            tap("حفظ الكل"); Thread.sleep(800); shot("folder_save"); press("أختار الفولدر بنفسي"); Thread.sleep(3500); press("Use this folder"); Thread.sleep(1200); press("Allow");
+            long limit = System.currentTimeMillis() + 30_000; while (button("حُفظت كلها") == null) { is(System.currentTimeMillis() < limit, "save all did not finish"); Thread.sleep(300); }
+            java.util.TreeSet<String> saved = new java.util.TreeSet<>(Arrays.asList(read("find /sdcard/Pictures -name *_00*.jpg").trim().split("\n"))), want = new java.util.TreeSet<>(); String top = "/sdcard/Pictures/VideoxTest - مضغوط/";
+            for (String name : new String[]{"رحلة البصرة_001", "رحلة البصرة_002", "رحلة البصرة_003", "inner/رحلة البصرة_004", "inner/deep/رحلة البصرة_005"}) want.add(top + name + ".jpg"); is(saved.equals(want), "saved as " + saved);
+            is(read("find " + dir + " -type f").trim().split("\n").length == 6, "originals changed"); passed++; line("PASS photo folder keeps its folders, names, and chosen place");
+
+            runOnMainSync(() -> screen.saveAll(Arrays.asList(files), "VideoxTest", null, null)); Thread.sleep(3000); int found = 0;
+            try (android.database.Cursor c = app.getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"relative_path", "_display_name"}, null, null, null)) { while (c.moveToNext()) { String at = c.getString(0) + c.getString(1); for (String name : want) if (at.equals("Pictures/VideoX Compressor/VideoxTest/" + name.substring(top.length()))) found++; } } is(found == 5, "gallery has " + found);
+            for (File f : files) f.delete(); passed++; line("PASS photo folder saved to the gallery with its folders");
+
+            openFolder(); tapAndWait("ابدأ ضغط الصور"); Thread.sleep(600); is(seen("inner/deep/e.jpg") && seen("p10.jpg"), "original names kept");
+            for (File f : Storage.outputDir(app).listFiles((d, name) -> name.contains("_VideoX_") && name.endsWith(".jpg"))) f.delete(); shell("rm -rf " + dir); passed++; line("PASS photo folder keeps original names");
         } catch (Throwable e) { failed++; line("FAIL photo folder: " + e); shotQuietly("folder_fail"); }
+    }
+    private void openFolder() throws Exception {
+        runOnMainSync(() -> screen.pickFolder(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures/VideoxTest"))); Thread.sleep(4000);
+        press("Use this folder"); Thread.sleep(1500); press("Allow"); Thread.sleep(3500);
+    }
+    private String read(String command) throws Exception {
+        try (android.os.ParcelFileDescriptor p = getUiAutomation().executeShellCommand(command); InputStream in = new java.io.FileInputStream(p.getFileDescriptor())) { java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); byte[] b = new byte[4096]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); return out.toString("UTF-8"); }
     }
     private boolean seen(String text) { ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(found, text, android.view.View.FIND_VIEWS_WITH_TEXT)); return !found.isEmpty(); }
     /** يضغط زراً في نافذة تطبيق آخر، مثل منتقي الملفات. */
@@ -216,7 +232,7 @@ public final class SelfTest extends Instrumentation {
         long limit = System.currentTimeMillis() + 15_000;
         while (System.currentTimeMillis() < limit) {
             android.view.accessibility.AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-            if (root != null) for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) if (text.equalsIgnoreCase(String.valueOf(node.getText())) && node.isClickable() && node.isEnabled()) { node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return; }
+            if (root != null) for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) if (text.equalsIgnoreCase(String.valueOf(node.getText())) && node.isEnabled()) { android.view.accessibility.AccessibilityNodeInfo at = node; while (at != null && !at.isClickable()) at = at.getParent(); if (at == null) continue; at.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return; }
             Thread.sleep(400);
         }
         throw new AssertionError("no button on screen: " + text);

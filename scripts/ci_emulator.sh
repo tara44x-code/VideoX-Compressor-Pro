@@ -20,7 +20,7 @@ adb shell am start -W -n $app/com.mohannadsatlink.videox.MainActivity; sleep 5; 
 adb shell input swipe 500 1500 500 200 300; sleep 2; tap "الإعدادات ومعلومات"; sleep 3; shot settings1; adb shell input swipe 500 1500 500 200 300; sleep 2; shot settings2
 timeout 1400 adb logcat -v time -s SelfTest:V > ci-out/progress.txt &
 timeout 1200 adb shell am instrument -w $app.test/com.mohannadsatlink.videox.SelfTest | tee ci-out/selftest.txt
-for n in home preview result files library pro trim split gif images settings home_1080 home_1504 home_720 portrait trim_new trim_options folder_picker folder_page folder_result folder_fail trim_result trim_fail cutter cutter_zoom cutter_fail audio hdr; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
+for n in home preview result files library pro trim split gif images settings home_1080 home_1504 home_720 portrait trim_new trim_options folder_picker folder_page folder_result folder_save folder_fail trim_result trim_fail cutter cutter_zoom cutter_fail audio hdr; do adb pull /sdcard/Android/data/$app/files/shot_$n.png ci-out/ >/dev/null 2>&1; done
 adb logcat -d -s VideoX:V SelfTest:V AndroidRuntime:E ffmpeg-kit:E > ci-out/logcat.txt
 python3 scripts/ci_report.py
 grep -q "SELFTEST passed=.* failed=0" ci-out/selftest.txt

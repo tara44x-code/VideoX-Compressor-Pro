@@ -1,4 +1,4 @@
-# VideoX Compressor Pro 5.7.1
+# VideoX Compressor Pro 5.8
 
 ![VideoX Compressor Pro](docs/about_image.webp)
 

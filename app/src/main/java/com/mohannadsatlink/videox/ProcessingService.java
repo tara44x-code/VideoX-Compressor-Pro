@@ -36,7 +36,9 @@ public final class ProcessingService extends Service {
     static volatile ArrayList<String> completedPaths;
     static volatile long completedOriginalSize;
     /** يبقى محفوظاً حتى تفتح الواجهة، لأن البث لا يصل وهي مغلقة. */
-    static volatile String[] pendingInputs;
+    static volatile String[] pendingInputs, pendingPlaces;
+    /** مسار الملف داخل التطبيق ← اسمه ومكانه عند الحفظ. */
+    static final java.util.Map<String, String> PLACES = new java.util.concurrent.ConcurrentHashMap<>();
     static volatile String lastError;
     static volatile int batchFailed;
     static volatile boolean previewJob;
@@ -190,9 +192,15 @@ public final class ProcessingService extends Service {
 
     private void images(Intent intent) throws Exception {
         // فولدر كامل قد يحوي آلاف الصور، وهذا أكبر من حد رسائل أندرويد، لذلك تمر القائمة بالذاكرة.
-        String[] given = intent.getStringArrayExtra("inputs"), inputs = given != null ? given : pendingInputs; pendingInputs = null; if (inputs == null) throw new IllegalStateException("لا توجد صور للمعالجة");
+        String[] given = intent.getStringArrayExtra("inputs"), inputs = given != null ? given : pendingInputs, places = given != null ? null : pendingPlaces; pendingInputs = null; pendingPlaces = null; if (inputs == null) throw new IllegalStateException("لا توجد صور للمعالجة");
         FrameMath.Level level = FrameMath.Level.valueOf(intent.getStringExtra("level")); boolean webp = intent.getBooleanExtra("webp", false);
-        each(inputs.length, i -> { File file = ImageCompressor.compress(this, Uri.parse(inputs[i]), Storage.outputDir(this), level, webp); progress((i + 1) * 100 / inputs.length); return file; });
+        String asked = intent.getStringExtra("name"), name = asked == null || asked.trim().isEmpty() ? "" : Storage.cleanName(asked); int digits = Math.max(3, String.valueOf(inputs.length).length());
+        each(inputs.length, i -> {
+            Uri source = Uri.parse(inputs[i]); File file = ImageCompressor.compress(this, source, Storage.outputDir(this), level, webp); String end = webp ? ".webp" : ".jpg";
+            String title = name.isEmpty() ? Storage.cleanName(Storage.withoutExtension(Storage.meta(this, source).name)) : name + "_" + String.format(java.util.Locale.US, "%0" + digits + "d", i + 1);
+            if (!name.isEmpty()) { File named = new File(file.getParentFile(), Storage.safeName(title) + "_VideoX_" + System.currentTimeMillis() + end); if (file.renameTo(named)) file = named; }
+            String place = places == null || places[i].isEmpty() ? "" : places[i] + "/"; PLACES.put(file.getAbsolutePath(), place + title + end); progress((i + 1) * 100 / inputs.length); return file;
+        });
     }
 
     private void split(Uri source, Intent intent) throws Exception {

@@ -29,6 +29,14 @@ final class Storage {
         return meta;
     }
 
+    /** اسم يكتبه المستخدم أو اسم فولدر: يبقى كما هو، عدا الرموز التي ترفضها أنظمة الملفات. */
+    static String cleanName(String name) {
+        String clean = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").trim().replaceAll("^\\.+", "").replaceAll("[. ]+$", "");
+        if (clean.length() > 60) clean = clean.substring(0, 60).trim();
+        return clean.isEmpty() ? "VideoX" : clean;
+    }
+    static String withoutExtension(String name) { return name.replaceAll("(?i)\\.[a-z0-9]{2,5}$", ""); }
+
     static String safeName(String name) { return name.replaceAll("(?i)\\.[a-z0-9]{2,5}$", "").replaceAll("[^a-zA-Z0-9._\u0600-\u06ff-]+", "_"); }
 
     /** يحذف بقايا العمليات التي أُغلق التطبيق أثناءها. تُستدعى فقط عندما لا توجد معالجة شغالة. */

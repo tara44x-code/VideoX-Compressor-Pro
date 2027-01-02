@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Spinner;
@@ -45,10 +46,10 @@ final class Screens {
     }
 
     View fileCard(File file, Runnable deleted) {
-        LinearLayout card = a.card(); String mime = Storage.mime(file.getName()); TextView name = a.label((mime.startsWith("audio/") ? "♫  " : mime.startsWith("image/") ? "▧  " : "▶  ") + file.getName(), 14, Color.WHITE, true); card.addView(name);
+        LinearLayout card = a.card(); String mime = Storage.mime(file.getName()); TextView name = a.label((mime.startsWith("audio/") ? "♫  " : mime.startsWith("image/") ? "▧  " : "▶  ") + MainActivity.placeOf(file), 14, Color.WHITE, true); card.addView(name);
         card.addView(a.label(VideoInfo.ltr(VideoInfo.bytes(file.length())), 13, GREEN, true), a.matchTop(4)); LinearLayout row = a.row();
         Button open = a.chip("فتح", false), save = a.chip("حفظ", true), share = a.chip("مشاركة", false), delete = a.chip("حذف", false);
-        open.setOnClickListener(v -> a.open(file)); save.setOnClickListener(v -> a.export(file)); share.setOnClickListener(v -> a.share(file));
+        open.setOnClickListener(v -> a.open(file)); save.setOnClickListener(v -> a.save(java.util.Collections.singletonList(file), "", null)); share.setOnClickListener(v -> a.share(file));
         delete.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("حذف الملف؟").setMessage(file.getName()).setPositiveButton("حذف", (d, w) -> { if (file.delete()) { a.toast("تم الحذف"); deleted.run(); } else a.toast("تعذر الحذف"); }).setNegativeButton("رجوع", null).show());
         row.addView(open, a.weight()); row.addView(save, a.weightMargin()); row.addView(share, a.weightMargin()); row.addView(delete, a.weightMargin()); card.addView(row, a.matchTop(8));
         if (mime.startsWith("audio/")) { LinearLayout extra = a.row(); Button cut = a.chip("✂ قص", false), ring = a.chip("نغمة رنين", false); cut.setOnClickListener(v -> a.loadVideo(Uri.fromFile(file), "قص صوت")); ring.setOnClickListener(v -> a.ringtone(file)); extra.addView(cut, a.weight()); extra.addView(ring, a.weightMargin()); card.addView(extra, a.matchTop(8)); }
@@ -61,7 +62,7 @@ final class Screens {
         TextView ok = a.label("✓ جاهز: " + files.size() + (files.size() == 1 ? " ملف" : " ملفات"), 23, Color.rgb(62, 212, 134), true); ok.setGravity(Gravity.CENTER); p.addView(ok, a.matchTop(20));
         if (original > 0) { TextView saved = a.label("قبل " + VideoInfo.ltr(VideoInfo.bytes(original)) + "  •  بعد " + VideoInfo.ltr(VideoInfo.bytes(total)) + "  •  التوفير " + VideoInfo.ltr(a.saving(original, total)), 14, SOFT, false); saved.setGravity(Gravity.CENTER); p.addView(saved, a.matchTop(6)); }
         if (ProcessingService.batchFailed > 0) p.addView(a.label("تعذرت معالجة " + ProcessingService.batchFailed + "، والبقية جاهزة.", 14, Color.rgb(255, 170, 80), true), a.matchTop(8));
-        if (files.size() > 1) { Button all = a.action("حفظ الكل في الهاتف", MainActivity.VIOLET); all.setOnClickListener(v -> { if (Build.VERSION.SDK_INT < 29) a.toast("على هذا الإصدار من أندرويد احفظ كل ملف من زره"); else a.exportAll(files, Storage.mime(files.get(0).getName()).startsWith("image/") ? Storage.safeName(folderName) : "", all); }); p.addView(all, a.matchTop(14)); }
+        if (files.size() > 1) { Button all = a.action("حفظ الكل في الهاتف", MainActivity.VIOLET); all.setOnClickListener(v -> a.save(files, Storage.mime(files.get(0).getName()).startsWith("image/") && !folderName.isEmpty() ? Storage.cleanName(folderName) : "", all)); p.addView(all, a.matchTop(14)); }
         if (files.size() > SHOWN) p.addView(a.label("نعرض أول " + SHOWN + " ملفاً، وزر الحفظ يحفظها كلها.", 12, SOFT, false), a.matchTop(8));
         for (File f : files.subList(0, Math.min(SHOWN, files.size()))) p.addView(fileCard(f, () -> { paths.remove(f.getAbsolutePath()); if (paths.isEmpty()) a.showHome(); else results(paths, 0); }), a.matchTop(10));
         Button home = a.secondary("العودة للرئيسية"); home.setOnClickListener(v -> a.showHome()); p.addView(home, a.matchTop(18)); a.setPage(p);
@@ -69,22 +70,24 @@ final class Screens {
 
     // ---------- الصور
 
-    void images(ArrayList<Uri> inputs) { long size = 0; for (Uri u : inputs) size += Storage.meta(a, u).size; PhotoFolder chosen = new PhotoFolder(); chosen.name = ""; chosen.direct.addAll(inputs); chosen.directSize = size; images(chosen); }
+    void images(ArrayList<Uri> inputs) { long size = 0; for (Uri u : inputs) size += Storage.meta(a, u).size; PhotoFolder chosen = new PhotoFolder(); chosen.name = ""; for (Uri u : inputs) chosen.direct.add(new PhotoFolder.Photo(u, "", "")); chosen.directSize = size; images(chosen); }
 
     void images(PhotoFolder from) {
-        a.homeScreen = false; boolean[] inner = {from.direct.isEmpty()};
+        a.homeScreen = false; boolean[] inner = {true};
         LinearLayout p = a.page(); p.addView(a.titleBar("ضغط الصور", a::showHome)); if (!from.name.isEmpty()) p.addView(a.label("الفولدر: " + from.name, 16, Color.WHITE, true), a.matchTop(14));
         TextView summary = a.label("", 16, GREEN, true); p.addView(summary, a.matchTop(from.name.isEmpty() ? 14 : 4)); Runnable refresh = () -> summary.setText("عدد الصور: " + (from.direct.size() + (inner[0] ? from.nested.size() : 0)) + "، بحجم " + VideoInfo.ltr(VideoInfo.bytes(from.directSize + (inner[0] ? from.nestedSize : 0)))); refresh.run();
-        if (!from.nested.isEmpty() && !from.direct.isEmpty()) { CheckBox box = new CheckBox(a); box.setText("مع الفولدرات التي بداخله (عدد صورها: " + from.nested.size() + ")"); box.setTextColor(Color.WHITE); box.setButtonTintList(android.content.res.ColorStateList.valueOf(MainActivity.BLUE)); box.setOnCheckedChangeListener((v, on) -> { inner[0] = on; refresh.run(); }); p.addView(box, a.matchTop(8)); }
+        if (!from.nested.isEmpty() && !from.direct.isEmpty()) { CheckBox box = new CheckBox(a); box.setText("مع الفولدرات التي بداخله (عدد صورها: " + from.nested.size() + ")، وكل صورة تبقى بفولدرها"); box.setChecked(true); box.setTextColor(Color.WHITE); box.setButtonTintList(android.content.res.ColorStateList.valueOf(MainActivity.BLUE)); box.setOnCheckedChangeListener((v, on) -> { inner[0] = on; refresh.run(); }); p.addView(box, a.matchTop(8)); }
         if (from.direct.size() + from.nested.size() >= PhotoFolder.LIMIT) p.addView(a.label("الفولدر كبير جداً، فأخذنا أول " + PhotoFolder.LIMIT + " صورة.", 12, Color.rgb(255, 170, 80), false), a.matchTop(6));
         p.addView(a.section("اختر قوة الضغط"));
         LevelPicker levels = new LevelPicker(a, false); String[] edges = {"حتى 1600 بكسل", "حتى 2560 بكسل", "الأبعاد الأصلية"}; for (FrameMath.Level l : FrameMath.Level.values()) levels.setResult(l, "", edges[l.ordinal()]); p.addView(levels, a.match());
         p.addView(a.section("الصيغة")); Spinner format = a.styledSpinner(new String[]{"JPG — يفتح على كل جهاز", "WebP — أصغر غالباً ويحفظ الشفافية"}); p.addView(format);
+        p.addView(a.section("اسم الصور — اختياري")); EditText title = a.textField("مثال: رحلة البصرة"); title.setContentDescription("اسم الصور"); p.addView(title);
+        p.addView(a.label("اكتب اسماً فتُسمى كلها به مع رقم: رحلة البصرة_001 ثم 002 وهكذا. إذا تركته فارغاً تبقى أسماؤها الأصلية.", 12, SOFT, false), a.matchTop(6));
         p.addView(a.label("يُحذف موقع التصوير وبيانات الكاميرا من الصور الناتجة. الصور الأصلية لا تتغير.", 12, SOFT, false), a.matchTop(10));
         Button go = a.action("ابدأ ضغط الصور", MainActivity.VIOLET); go.setOnClickListener(v -> {
-            ArrayList<Uri> inputs = new ArrayList<>(from.direct); if (inner[0]) inputs.addAll(from.nested); long total = from.directSize + (inner[0] ? from.nestedSize : 0); String[] values = new String[inputs.size()]; for (int i = 0; i < values.length; i++) values[i] = inputs.get(i).toString();
-            folderName = from.name; if (!ProcessingService.running) ProcessingService.pendingInputs = values;
-            a.startJob(new Intent().putExtra("jobKind", "images").putExtra("level", levels.level().name()).putExtra("webp", format.getSelectedItemPosition() == 1).putExtra("original", total).putExtra("expected", total / 2), "جاري ضغط الصور…"); });
+            ArrayList<PhotoFolder.Photo> inputs = new ArrayList<>(from.direct); if (inner[0]) inputs.addAll(from.nested); long total = from.directSize + (inner[0] ? from.nestedSize : 0); String[] values = new String[inputs.size()], places = new String[inputs.size()]; for (int i = 0; i < values.length; i++) { values[i] = inputs.get(i).uri.toString(); places[i] = inputs.get(i).place; }
+            folderName = from.name; if (!ProcessingService.running) { ProcessingService.pendingPlaces = places; ProcessingService.pendingInputs = values; }
+            a.startJob(new Intent().putExtra("jobKind", "images").putExtra("name", title.getText().toString()).putExtra("level", levels.level().name()).putExtra("webp", format.getSelectedItemPosition() == 1).putExtra("original", total).putExtra("expected", total / 2), "جاري ضغط الصور…"); });
         p.addView(go, a.matchTop(18)); a.setPage(p);
     }
 
