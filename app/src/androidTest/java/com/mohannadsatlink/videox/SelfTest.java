@@ -44,6 +44,7 @@ public final class SelfTest extends Instrumentation {
             trimPage();
             trimLastSecond();
             trimCompressConvert();
+            photoFolder();
             layoutAndAbout();
             all();
             homePage();
@@ -191,6 +192,34 @@ public final class SelfTest extends Instrumentation {
             tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("land_VideoX_") && name.endsWith(end)); is(files != null && files.length == 1, "no " + end + " output: " + ProcessingService.lastError);
             media(files[0], 2000, true, true); long part = input("land.mp4").length() / 3; line("   part " + part + " became " + files[0].length()); is(files[0].length() < part * .45, "not compressed"); files[0].delete(); passed++; line("PASS trim, compress and convert to " + end);
         } catch (Throwable e) { failed++; line("FAIL trim, compress and convert: " + e); }
+    }
+    /** فولدر كامل من منتقي أندرويد الحقيقي: 3 صور بالفولدر، وصورة بفولدر داخلي، وملفات لا يجب أن تُلمس. */
+    private void photoFolder() {
+        try {
+            File photo = photo(); String from = photo.getPath(), dir = "/sdcard/Pictures/VideoxTest"; shell("rm -rf " + dir); shell("mkdir -p " + dir + "/inner");
+            for (String name : new String[]{"a.jpg", "b.jpg", "c.jpg", "inner/d.jpg"}) shell("cp " + from + " " + dir + "/" + name);
+            shell("cp " + input("silent.mp4").getPath() + " " + dir + "/clip.mp4"); Thread.sleep(1000);
+            runOnMainSync(() -> screen.pickFolder(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures/VideoxTest"))); Thread.sleep(4000); shot("folder_picker");
+            press("Use this folder"); Thread.sleep(1500); press("Allow"); Thread.sleep(3500); shot("folder_page");
+            is(button("ابدأ ضغط الصور") != null, "folder page did not open"); is(seen("الفولدر: VideoxTest"), "folder name"); is(seen("3 صورة"), "three photos in the folder"); is(seen("+1 صورة"), "inner folder option");
+            android.widget.Button inner = button("مع الفولدرات"); runOnMainSync(() -> ((android.widget.CheckBox) inner).setChecked(true)); is(seen("4 صورة"), "four with the inner folder");
+            tapAndWait("ابدأ ضغط الصور"); is(ProcessingService.lastError == null, "error " + ProcessingService.lastError); Thread.sleep(600); shot("folder_result"); is(seen("جاهز: 4"), "four results");
+            File[] files = Storage.outputDir(app).listFiles((d, name) -> name.endsWith(".jpg")); is(files != null && files.length == 4, "files " + (files == null ? 0 : files.length)); for (File f : files) is(f.length() > 1000 && f.length() < photo.length(), "photo not smaller");
+            tap("حفظ الكل"); long limit = System.currentTimeMillis() + 20_000; while (button("حُفظت كلها") == null) { is(System.currentTimeMillis() < limit, "save all did not finish"); Thread.sleep(300); }
+            try (android.database.Cursor c = app.getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"_id"}, "relative_path=?", new String[]{"Pictures/VideoX Compressor/VideoxTest/"}, null)) { is(c != null && c.getCount() == 4, "saved " + (c == null ? -1 : c.getCount())); }
+            for (File f : files) f.delete(); shell("rm -rf " + dir); passed++; line("PASS whole photo folder");
+        } catch (Throwable e) { failed++; line("FAIL photo folder: " + e); shotQuietly("folder_fail"); }
+    }
+    private boolean seen(String text) { ArrayList<android.view.View> found = new ArrayList<>(); runOnMainSync(() -> screen.getWindow().getDecorView().findViewsWithText(found, text, android.view.View.FIND_VIEWS_WITH_TEXT)); return !found.isEmpty(); }
+    /** يضغط زراً في نافذة تطبيق آخر، مثل منتقي الملفات. */
+    private void press(String text) throws Exception {
+        long limit = System.currentTimeMillis() + 15_000;
+        while (System.currentTimeMillis() < limit) {
+            android.view.accessibility.AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(text)) if (text.equalsIgnoreCase(String.valueOf(node.getText())) && node.isClickable() && node.isEnabled()) { node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); return; }
+            Thread.sleep(400);
+        }
+        throw new AssertionError("no button on screen: " + text);
     }
     private android.widget.Spinner spinner(String description) {
         android.widget.Spinner[] found = new android.widget.Spinner[1]; runOnMainSync(() -> spinners(screen.getWindow().getDecorView(), description, found)); return found[0];

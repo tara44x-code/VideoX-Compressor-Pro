@@ -57,7 +57,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_ONE = 201, PICK_MANY = 202, SAVE_OLD = 203, PICK_COVER = 204;
+    private static final int PICK_ONE = 201, PICK_MANY = 202, SAVE_OLD = 203, PICK_COVER = 204, PICK_FOLDER = 205;
     static final String PROJECT_URL = "https://github.com/tara44x-code/VideoX-Compressor-Pro";
     private static final int BG = Color.rgb(7, 11, 22), CARD = Color.rgb(16, 25, 44);
     static final int BLUE = Color.rgb(35, 142, 255), VIOLET = Color.rgb(140, 65, 255);
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(dp(190), dp(8)); under.gravity = Gravity.CENTER_HORIZONTAL; under.topMargin = dp(7); under.bottomMargin = dp(9); page.addView(glow(), under);
 
         int c = NeonFrame.CYAN, b = NeonFrame.BLUE, v = NeonFrame.VIOLET, k = NeonFrame.PINK, t = NeonFrame.TEAL;
-        toolRow(page, tool(R.drawable.home_video, "ضغط الفيديو", "عالي • متوسط • خفيف", v, c, x -> pick(false, "ضغط")), tool(R.drawable.home_photos, "ضغط الصور", "صورة أو عدة صور", c, t, x -> pick(true, "صور")));
+        toolRow(page, tool(R.drawable.home_video, "ضغط الفيديو", "عالي • متوسط • خفيف", v, c, x -> pick(false, "ضغط")), tool(R.drawable.home_photos, "ضغط الصور", "صور أو فولدر كامل", c, t, x -> photos()));
         toolRow(page, tool(R.drawable.home_mp3, "استخراج MP3", "صوت الفيديو بعدة صيغ", v, b, x -> pick(false, "صوت")), tool(R.drawable.home_cutter, "MP3 Cutter", "قص الأغاني ونغمات الرنين", k, v, x -> pick(false, "قص صوت")));
         toolRow(page, tool(R.drawable.home_trim, "قص الفيديو", "دقيق بالثانية", c, b, x -> pick(false, "قص")), tool(R.drawable.home_merge, "دمج الفيديوهات", "ترتيب وتوحيد المقاطع", v, t, x -> pick(true, "دمج")));
         toolRow(page, tool(R.drawable.home_split, "تقسيم الفيديو", "مقاطع للواتساب والستوري", b, c, x -> pick(false, "تقسيم")), tool(R.drawable.home_gif, "تحويل إلى GIF", "صورة متحركة", k, c, x -> pick(false, "GIF")));
@@ -170,6 +170,26 @@ public final class MainActivity extends Activity {
 
     private View small(String title, int first, int second, View.OnClickListener click) { TextView t = scaled(title, .07f, 14, 18, Color.WHITE, true); t.setMinHeight(dp(48)); t.setBackground(touch(NeonFrame.card(first, second, getResources().getDisplayMetrics().density))); t.setOnClickListener(click); return t; }
 
+    private void photos() {
+        new android.app.AlertDialog.Builder(this).setTitle("ضغط الصور").setItems(new String[]{"فولدر كامل — كل الصور التي بداخله", "اختيار صور محددة"}, (d, which) -> { if (which == 0) pickFolder(null); else pick(true, "صور"); }).show();
+    }
+    /** يفتح على آخر فولدر استعمله المستخدم، وأول مرة على صور الكاميرا. */
+    void pickFolder(Uri first) {
+        pendingMode = "صور"; String last = getPreferences(MODE_PRIVATE).getString("photo_folder", null);
+        Uri start = first != null ? first : last != null ? Uri.parse(last) : android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:DCIM");
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION).putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, start), PICK_FOLDER); }
+        catch (Exception e) { toast("هاتفك لا يدعم اختيار فولدر، اختر الصور مباشرة"); pick(true, "صور"); }
+    }
+    private void readFolder(Uri tree) {
+        toast("جاري قراءة الفولدر…");
+        worker.execute(() -> {
+            try {
+                PhotoFolder folder = PhotoFolder.scan(this, tree);
+                ui.post(() -> { if (isFinishing() || processing) return; if (folder.direct.isEmpty() && folder.nested.isEmpty()) new android.app.AlertDialog.Builder(this).setTitle("لا توجد صور").setMessage("فولدر «" + folder.name + "» ما بيه صور يمكن ضغطها.").setPositiveButton("فولدر آخر", (d, w) -> pickFolder(null)).setNegativeButton("رجوع", null).show(); else screens.images(folder); });
+            } catch (Exception e) { ui.post(() -> toast("تعذرت قراءة الفولدر: " + clean(e))); }
+        });
+    }
+
     private void pick(boolean many, String mode) {
         pendingMode = mode;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("صور".equals(mode) ? "image/*" : "video/*").addCategory(Intent.CATEGORY_OPENABLE)
@@ -187,6 +207,11 @@ public final class MainActivity extends Activity {
             return;
         }
         if (request == PICK_COVER) { coverUri = data.getData(); if (coverUri != null) persist(coverUri, data); if (coverPicked != null) coverPicked.run(); return; }
+        if (request == PICK_FOLDER) {
+            Uri tree = data.getData(); if (tree == null) { toast("لم يتم اختيار فولدر"); return; } persist(tree, data);
+            try { getPreferences(MODE_PRIVATE).edit().putString("photo_folder", android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree)).toString()).apply(); } catch (Exception ignored) {}
+            readFolder(tree); return;
+        }
         if (request == PICK_ONE) {
             Uri uri = data.getData(); if (uri != null) { persist(uri,data); loadVideo(uri,pendingMode); }
         } else if (request == PICK_MANY) {
@@ -616,7 +641,26 @@ public final class MainActivity extends Activity {
     void share(File f){Intent i=new Intent(Intent.ACTION_SEND).setType(videoMime(f)).putExtra(Intent.EXTRA_STREAM,fileUri(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"مشاركة"));}
     void export(File f){export(f,false);}
     void ringtone(File f){if(Build.VERSION.SDK_INT<29){toast("احفظ الملف، ثم اختره من إعدادات النغمات في هاتفك");return;}export(f,true);}
-    private void export(File f,boolean ring){if(Build.VERSION.SDK_INT<29){pendingExport=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(videoMime(f)).putExtra(Intent.EXTRA_TITLE,f.getName()).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAVE_OLD);return;}worker.execute(()->{try{ContentValues v=new ContentValues();v.put(MediaStore.Video.Media.DISPLAY_NAME,f.getName());v.put(MediaStore.Video.Media.MIME_TYPE,videoMime(f));boolean sound=videoMime(f).startsWith("audio/"),picture=videoMime(f).startsWith("image/");String folder=(ring?"Ringtones":sound?"Music":picture?"Pictures":"Movies")+"/VideoX Compressor";v.put(MediaStore.Video.Media.RELATIVE_PATH,folder);v.put(MediaStore.Video.Media.IS_PENDING,1);if(ring)v.put(MediaStore.Audio.Media.IS_RINGTONE,1);Uri u=getContentResolver().insert(sound?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:picture?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);if(u==null)throw new Exception("تعذر إنشاء الملف");try{copyBytes(f,u);}catch(Exception failed){getContentResolver().delete(u,null,null);throw failed;}v.clear();v.put(MediaStore.Video.Media.IS_PENDING,0);getContentResolver().update(u,v,null,null);ui.post(()->{if(ring&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("النغمة جاهزة").setMessage("أضيفت إلى نغمات هاتفك. اخترها من إعدادات الصوت.").setPositiveButton("إعدادات الصوت",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){toast("افتح إعدادات الصوت في هاتفك");}}).setNegativeButton("إغلاق",null).show();else toast("تم الحفظ في مجلد "+folder);});}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});}
+    private void export(File f,boolean ring){
+        if(Build.VERSION.SDK_INT<29){pendingExport=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(videoMime(f)).putExtra(Intent.EXTRA_TITLE,f.getName()).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAVE_OLD);return;}
+        worker.execute(()->{try{String folder=store(f,ring,"");ui.post(()->{if(ring&&!isFinishing())new android.app.AlertDialog.Builder(this).setTitle("النغمة جاهزة").setMessage("أضيفت إلى نغمات هاتفك. اخترها من إعدادات الصوت.").setPositiveButton("إعدادات الصوت",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){toast("افتح إعدادات الصوت في هاتفك");}}).setNegativeButton("إغلاق",null).show();else toast("تم الحفظ في مجلد "+folder);});}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});
+    }
+    /** حفظ ملف واحد في معرض الهاتف، ويرجع اسم المجلد. */
+    private String store(File f,boolean ring,String inside)throws Exception{
+        ContentValues v=new ContentValues();v.put(MediaStore.Video.Media.DISPLAY_NAME,f.getName());v.put(MediaStore.Video.Media.MIME_TYPE,videoMime(f));boolean sound=videoMime(f).startsWith("audio/"),picture=videoMime(f).startsWith("image/");
+        String folder=(ring?"Ringtones":sound?"Music":picture?"Pictures":"Movies")+"/VideoX Compressor"+(inside.isEmpty()?"":"/"+inside);v.put(MediaStore.Video.Media.RELATIVE_PATH,folder);v.put(MediaStore.Video.Media.IS_PENDING,1);if(ring)v.put(MediaStore.Audio.Media.IS_RINGTONE,1);
+        Uri u=getContentResolver().insert(sound?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:picture?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);if(u==null)throw new Exception("تعذر إنشاء الملف");
+        try{copyBytes(f,u);}catch(Exception failed){getContentResolver().delete(u,null,null);throw failed;}
+        v.clear();v.put(MediaStore.Video.Media.IS_PENDING,0);getContentResolver().update(u,v,null,null);return folder;
+    }
+    /** حفظ مجموعة كاملة برسالة واحدة، بدل رسالة لكل ملف. */
+    void exportAll(java.util.List<File> files,String inside,Button button){
+        button.setEnabled(false);button.setAlpha(.7f);
+        worker.execute(()->{int done=0;String folder="";Exception failure=null;
+            for(File f:files){try{folder=store(f,false,inside);done++;}catch(Exception e){failure=e;}int n=done;ui.post(()->button.setText("جاري الحفظ… "+VideoInfo.ltr(n+" / "+files.size())));}
+            int saved=done;String where=folder;Exception error=failure;
+            ui.post(()->{button.setText(saved==files.size()?"✓ حُفظت كلها ("+saved+")":"حُفظ "+saved+" من "+files.size());if(saved<files.size()){button.setEnabled(true);button.setAlpha(1f);}toast(saved==0?"تعذر الحفظ: "+clean(error):"تم الحفظ في مجلد "+where);});});
+    }
     private void copyToUri(File f,Uri u){worker.execute(()->{try{copyBytes(f,u);ui.post(()->toast("تم حفظ الملف"));}catch(Exception e){ui.post(()->toast("تعذر الحفظ: "+clean(e)));}});}
     private void copyBytes(File f,Uri u)throws Exception{try(OutputStream o=getContentResolver().openOutputStream(u);FileInputStream in=new FileInputStream(f)){if(o==null)throw new Exception("تعذر فتح مكان الحفظ");byte[]b=new byte[1024*1024];int n;while((n=in.read(b))>0)o.write(b,0,n);}}
 

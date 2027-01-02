@@ -36,6 +36,7 @@ public final class ProcessingService extends Service {
     static volatile ArrayList<String> completedPaths;
     static volatile long completedOriginalSize;
     /** يبقى محفوظاً حتى تفتح الواجهة، لأن البث لا يصل وهي مغلقة. */
+    static volatile String[] pendingInputs;
     static volatile String lastError;
     static volatile int batchFailed;
     static volatile boolean previewJob;
@@ -188,7 +189,9 @@ public final class ProcessingService extends Service {
     }
 
     private void images(Intent intent) throws Exception {
-        String[] inputs = intent.getStringArrayExtra("inputs"); FrameMath.Level level = FrameMath.Level.valueOf(intent.getStringExtra("level")); boolean webp = intent.getBooleanExtra("webp", false);
+        // فولدر كامل قد يحوي آلاف الصور، وهذا أكبر من حد رسائل أندرويد، لذلك تمر القائمة بالذاكرة.
+        String[] given = intent.getStringArrayExtra("inputs"), inputs = given != null ? given : pendingInputs; pendingInputs = null; if (inputs == null) throw new IllegalStateException("لا توجد صور للمعالجة");
+        FrameMath.Level level = FrameMath.Level.valueOf(intent.getStringExtra("level")); boolean webp = intent.getBooleanExtra("webp", false);
         each(inputs.length, i -> { File file = ImageCompressor.compress(this, Uri.parse(inputs[i]), Storage.outputDir(this), level, webp); progress((i + 1) * 100 / inputs.length); return file; });
     }
 
