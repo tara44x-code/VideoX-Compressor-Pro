@@ -43,6 +43,7 @@ public final class SelfTest extends Instrumentation {
             cutterPage();
             trimPage();
             trimLastSecond();
+            trimCompressConvert();
             layoutAndAbout();
             all();
             homePage();
@@ -179,6 +180,25 @@ public final class SelfTest extends Instrumentation {
             runOnMainSync(() -> bar[0].setRange(.95f, 1f)); tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("gop_VideoX_")); is(files != null && files.length == 1, "no output"); exact(files[0], 19000, 20000); files[0].delete(); passed++; line("PASS last second of the video from the trim page");
         } catch (Throwable e) { failed++; line("FAIL last second: " + e); }
     }
+    /** قص وضغط وتحويل بضغطة واحدة: ثانيتان من فيديو 6 ثوانٍ، ضغط عالٍ، بصيغة MKV ثم WebM. */
+    private void trimCompressConvert() {
+        int[] formats = {2, 5}; String[] ends = {".mkv", ".webm"};
+        for (int k = 0; k < 2; k++) try {
+            int pick = formats[k]; String end = ends[k]; runOnMainSync(() -> screen.loadVideo(Uri.parse(uri("land.mp4")), "قص")); Thread.sleep(3000); VideoTrimBar[] bar = new VideoTrimBar[1]; runOnMainSync(() -> find(screen.getWindow().getDecorView(), bar, new android.widget.Button[2])); is(bar[0] != null, "no trim bar");
+            android.widget.Spinner level = spinner("الضغط مع القص"), format = spinner("الصيغة مع القص"); is(level != null && format != null, "no options"); is(level.getSelectedItemPosition() == 0 && format.getSelectedItemPosition() == 0, "plain cut is not the default");
+            runOnMainSync(() -> { bar[0].setRange(1 / 3f, 2 / 3f); level.setSelection(1); format.setSelection(pick); }); Thread.sleep(900);
+            if (k == 0) { runOnMainSync(() -> format.requestRectangleOnScreen(new android.graphics.Rect(0, 0, format.getWidth(), format.getHeight() * 5), true)); Thread.sleep(600); shot("trim_options"); }
+            tapAndWait("بدء القص"); File[] files = Storage.outputDir(app).listFiles((dir, name) -> name.startsWith("land_VideoX_") && name.endsWith(end)); is(files != null && files.length == 1, "no " + end + " output: " + ProcessingService.lastError);
+            media(files[0], 2000, true, true); long part = input("land.mp4").length() / 3; line("   part " + part + " became " + files[0].length()); is(files[0].length() < part * .45, "not compressed"); files[0].delete(); passed++; line("PASS trim, compress and convert to " + end);
+        } catch (Throwable e) { failed++; line("FAIL trim, compress and convert: " + e); }
+    }
+    private android.widget.Spinner spinner(String description) {
+        android.widget.Spinner[] found = new android.widget.Spinner[1]; runOnMainSync(() -> spinners(screen.getWindow().getDecorView(), description, found)); return found[0];
+    }
+    private static void spinners(android.view.View view, String description, android.widget.Spinner[] found) {
+        if (view instanceof android.widget.Spinner && description.equals(String.valueOf(view.getContentDescription()))) { found[0] = (android.widget.Spinner) view; return; }
+        if (view instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) view).getChildCount(); i++) spinners(((android.view.ViewGroup) view).getChildAt(i), description, found);
+    }
     /** كل بطاقات الرئيسية ظاهرة ونصوصها غير مقطوعة، على هاتف عادي وعلى شاشة عريضة. */
     private void homePage() {
         String[] names = {"ضغط الفيديو", "ضغط الصور", "استخراج MP3", "MP3 Cutter", "قص الفيديو", "دمج الفيديوهات", "تقسيم الفيديو", "تحويل إلى GIF", "تحويل الصيغة", "ضغط دفعة", "أدوات تعديل Pro", "فيديوهاتي حسب الحجم", "ملفاتي", "الإعدادات"};
@@ -226,6 +246,7 @@ public final class SelfTest extends Instrumentation {
         long[][] ranges = {{10000, 15000}, {3000, 8000}, {15000, 20000}, {7300, 8800}, {0, 1000}, {9500, 10500}, {19000, 20000}, {19500, 20000}};
         for (long[] range : ranges) job("exact trim " + range[0] + "-" + range[1], new Intent().putExtra("jobKind", "trim").putExtra("input", uri("gop.mp4")).putExtra("start", range[0]).putExtra("end", range[1]), ".mp4", f -> exact(f, range[0], range[1]));
         for (String format : new String[]{"MP3", "M4A"}) job("cut " + format + " from the same video", new Intent().putExtra("jobKind", "audio").putExtra("input", uri("gop.mp4")).putExtra("audioFormats", new String[]{format}).putExtra("total", 20000L).putExtra("start", 10000L).putExtra("end", 15000L), "." + format.toLowerCase(), f -> { near("duration", info(f).durationMs, 5000, 80); near("sound start", soundStart(f), 2000, 120); });
+        for (String format : new String[]{"FFMPEG_MKV", "FFMPEG_MOV", "FFMPEG_AVI", "WEBM_VP8", "3GP_AVC"}) job("one second in the middle as " + format, video("gop.mp4", format).putExtra("start", 14000L).putExtra("end", 15000L), format.startsWith("FFMPEG") ? "." + format.substring(7).toLowerCase() : format.startsWith("3GP") ? ".3gp" : ".webm", f -> exact(f, 14000, 15000));
         job("GIF", new Intent().putExtra("jobKind", "gif").putExtra("input", uri("port.mp4")).putExtra("end", 2000L).putExtra("width", 320).putExtra("fps", 10), ".gif", f -> { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath(), o); is("image/gif".equals(o.outMimeType) && b.getWidth() == 320 && b.getHeight() > 500, "gif " + o.outMimeType + " " + b.getWidth() + "x" + b.getHeight()); });
         for (String format : new String[]{"MP3", "M4A"}) job("tags and cover " + format, audio("land.mp4", format).putExtra("title", "أغنية تجربة").putExtra("artist", "Artist One").putExtra("cover", "frame"), "." + format.toLowerCase(), f -> {
             media(f, 6000, null, true); MediaMetadataRetriever r = new MediaMetadataRetriever(); try { r.setDataSource(f.getPath()); is("أغنية تجربة".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)), "title " + r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)); is("Artist One".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)), "artist"); is(r.getEmbeddedPicture() != null, "no cover"); } finally { r.release(); } });
